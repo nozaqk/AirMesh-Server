@@ -6,6 +6,7 @@ import { getDatabaseStats, runIntegrityCheck } from "../db/database.js";
 import { getMigrationStatus } from "../db/migrator.js";
 import { MIGRATIONS } from "../db/migrations/index.js";
 import { inspectNetworkInterfaces } from "../network/interfaceMonitor.js";
+import { PASSWORD_CHANGE_ALLOWED_METHODS } from "../services/adminAuthService.js";
 
 const MAX_IPC_LINE_BYTES = 1024 * 1024; // 1 MiB per JSON-RPC frame
 
@@ -40,8 +41,8 @@ export class AdminIpcServer {
       }
     }
 
-    // Ensure first-run enrollment file is prepared when no admin exists yet.
-    this.ctx.adminAuthService.ensureFirstRunEnrollmentToken();
+    // Create the built-in default administrator (password change required) when none exists yet.
+    await this.ctx.adminAuthService.ensureDefaultAdministrator();
 
     this.server = net.createServer((socket) => this._handleClient(socket));
 
@@ -186,26 +187,14 @@ export class AdminIpcServer {
 
     // 1. Minimal unauthenticated local-only bootstrap/login endpoints.
     if (method === "admin.status") {
-      const enrollment = adminAuthService.ensureFirstRunEnrollmentToken();
       return {
         serverId,
         displayName: config.displayName,
         version: SERVER_VERSION,
         deploymentMode: config.deploymentMode,
         networkMode: config.networkMode,
-        initialized: enrollment.initialized,
-        enrollmentRequired: enrollment.enrollmentRequired,
-        enrollmentFilePath: enrollment.enrollmentFilePath
+        initialized: adminAuthService.hasAdministrators()
       };
-    }
-
-    if (method === "admin.setup") {
-      return adminAuthService.completeFirstRunSetup({
-        enrollmentCode: params.enrollmentCode,
-        username: params.username,
-        password: params.password,
-        clientInfo: params.clientInfo || "desktop-dashboard"
-      });
     }
 
     if (method === "admin.login") {
@@ -220,9 +209,28 @@ export class AdminIpcServer {
     const adminCtx = this._requireAdmin(authToken);
     const adminId = adminCtx.admin.id;
 
+    // The default administrator must set its own password before any other administration command.
+    if (
+      !PASSWORD_CHANGE_ALLOWED_METHODS.includes(method) &&
+      adminAuthService.mustChangePassword(adminId)
+    ) {
+      const err = new Error("Change the default administrator password before continuing.");
+      err.rpcCode = -32002;
+      err.code = "password_change_required";
+      throw err;
+    }
+
     switch (method) {
       case "admin.logout":
         return adminAuthService.revokeAdminSession(adminCtx.sessionId, adminId);
+
+      case "admin.changePassword":
+        return adminAuthService.changePassword({
+          adminId,
+          sessionId: adminCtx.sessionId,
+          currentPassword: params.currentPassword,
+          newPassword: params.newPassword
+        });
 
       // Overview & Realtime Monitoring
       case "overview.get":

@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { createTestServer } from "../helpers/testContext.js";
 import { sendAdminIpcRequest } from "../../src/ipc/adminIpcClient.js";
 
-test("Protected local IPC administration: owner-only socket permissions, first-run enrollment, token separation, and all dashboard controls", async () => {
+test("Protected local IPC administration: owner-only socket, built-in default administrator with forced password change, token separation, and all dashboard controls", async () => {
   const env = await createTestServer({ BITVOID_IPC_ENABLED: "true" });
   try {
     const info = await env.listen();
@@ -20,11 +20,9 @@ test("Protected local IPC administration: owner-only socket permissions, first-r
       assert.match(ipcPath, /^\\\\\.\\pipe\\bitvoid-test-/);
     }
 
-    // 2. Check initial status -> first-run enrollment required, NO default admin password!
+    // 2. The built-in default administrator exists from first start.
     const status0 = await sendAdminIpcRequest({ ipcPath, method: "admin.status" });
-    assert.equal(status0.initialized, false);
-    assert.equal(status0.enrollmentRequired, true);
-    assert.ok(existsSync(status0.enrollmentFilePath));
+    assert.equal(status0.initialized, true);
 
     // Unauthenticated management call must fail
     await assert.rejects(
@@ -55,43 +53,73 @@ test("Protected local IPC administration: owner-only socket permissions, first-r
       /invalid or expired administrator session/i
     );
 
-    // 3. Complete first-run setup with one-time enrollment code from local 0600 file
-    const enrollmentText = readFileSync(status0.enrollmentFilePath, "utf8");
-    const match = /ENROLLMENT_CODE=([A-Z0-9-]+)/.exec(enrollmentText);
-    assert.ok(match, "Enrollment file must contain ENROLLMENT_CODE");
-    const enrollmentCode = match[1];
+    // 3. Sign in with the built-in default administrator. A password change is required.
+    const defaultLogin = await sendAdminIpcRequest({
+      ipcPath,
+      method: "admin.login",
+      params: { username: "AirMesh.Bit", password: "Airmesh123" }
+    });
+    assert.equal(defaultLogin.admin.username, "AirMesh.Bit");
+    assert.equal(defaultLogin.admin.passwordChangeRequired, true);
+    const sessionToken = defaultLogin.token;
 
-    // Wrong code fails
+    // Every other administration command is blocked until the password changes.
+    await assert.rejects(
+      () => sendAdminIpcRequest({ ipcPath, method: "overview.get", authToken: sessionToken }),
+      /Change the default administrator password/
+    );
+
     await assert.rejects(
       () =>
         sendAdminIpcRequest({
           ipcPath,
-          method: "admin.setup",
-          params: {
-            enrollmentCode: "0000-0000-0000-0000-0000-0000-0000-0000",
-            username: "serveradmin",
-            password: "AdminStrongPassword!2026"
-          }
+          method: "admin.changePassword",
+          authToken: sessionToken,
+          params: { currentPassword: "WrongPassword!!", newPassword: "AdminStrongPassword!2026" }
         }),
-      /invalid or expired/i
+      /Current password is incorrect/
     );
 
-    // Valid code creates owner administrator and deletes enrollment file automatically
-    const setupRes = await sendAdminIpcRequest({
-      ipcPath,
-      method: "admin.setup",
-      params: {
-        enrollmentCode,
-        username: "serveradmin",
-        password: "AdminStrongPassword!2026"
-      }
-    });
-    assert.equal(setupRes.admin.username, "serveradmin");
-    assert.equal(setupRes.admin.role, "owner");
-    assert.ok(setupRes.token);
-    assert.equal(existsSync(status0.enrollmentFilePath), false, "Enrollment file must be deleted after setup");
+    await assert.rejects(
+      () =>
+        sendAdminIpcRequest({
+          ipcPath,
+          method: "admin.changePassword",
+          authToken: sessionToken,
+          params: { currentPassword: "Airmesh123", newPassword: "Airmesh123" }
+        }),
+      /must be between 12/
+    );
 
-    const adminToken = setupRes.token;
+    const changed = await sendAdminIpcRequest({
+      ipcPath,
+      method: "admin.changePassword",
+      authToken: sessionToken,
+      params: { currentPassword: "Airmesh123", newPassword: "AdminStrongPassword!2026" }
+    });
+    assert.equal(changed.changed, true);
+
+    // The default password no longer signs in; the new one does, without the change requirement.
+    await assert.rejects(
+      () =>
+        sendAdminIpcRequest({
+          ipcPath,
+          method: "admin.login",
+          params: { username: "AirMesh.Bit", password: "Airmesh123" }
+        }),
+      /Invalid administrator credentials/
+    );
+    const newLogin = await sendAdminIpcRequest({
+      ipcPath,
+      method: "admin.login",
+      params: { username: "airmesh.bit", password: "AdminStrongPassword!2026" }
+    });
+    assert.equal(newLogin.admin.passwordChangeRequired, false);
+    const adminToken = newLogin.token;
+
+    // The session that changed the password stays signed in and can now use the dashboard.
+    const afterChange = await sendAdminIpcRequest({ ipcPath, method: "overview.get", authToken: sessionToken });
+    assert.ok(afterChange.server);
 
     // 4. Exercise all 10 Dashboard domains over local IPC
     const overview = await sendAdminIpcRequest({ ipcPath, method: "overview.get", authToken: adminToken });
@@ -136,10 +164,10 @@ test("Protected local IPC administration: owner-only socket permissions, first-r
     assert.ok(Array.isArray(logsRes.entries));
 
     const auditRes = await sendAdminIpcRequest({ ipcPath, method: "audit.query", authToken: adminToken });
-    assert.ok(auditRes.events.some((e) => e.action === "admin.setup"));
+    assert.ok(auditRes.events.some((e) => e.action === "admin.password.change"));
 
     const secRes = await sendAdminIpcRequest({ ipcPath, method: "security.overview", authToken: adminToken });
-    assert.equal(secRes.adminSessions.length, 1);
+    assert.equal(secRes.adminSessions.length, 2, "Both the default-login session and the new login are active");
 
     // Backups & Database
     const bkpCreate = await sendAdminIpcRequest({
@@ -183,11 +211,11 @@ test("Protected local IPC administration: owner-only socket permissions, first-r
       /revoked or expired/i
     );
 
-    // Fresh admin login works
+    // Signed in again with the new password
     const login2 = await sendAdminIpcRequest({
       ipcPath,
       method: "admin.login",
-      params: { username: "serveradmin", password: "AdminStrongPassword!2026" }
+      params: { username: "AirMesh.Bit", password: "AdminStrongPassword!2026" }
     });
     assert.ok(login2.token);
   } finally {
@@ -196,24 +224,16 @@ test("Protected local IPC administration: owner-only socket permissions, first-r
 });
 
 
-test("explicit admin-group IPC permissions are applied to the socket and first-run enrollment file", async () => {
+test("explicit admin IPC socket permissions are applied to the socket", async () => {
   if (process.platform === "win32") return;
   const env = await createTestServer({
     BITVOID_IPC_ENABLED: "true",
-    BITVOID_IPC_SOCKET_MODE: "0660",
-    BITVOID_ENROLLMENT_FILE_MODE: "0640"
+    BITVOID_IPC_SOCKET_MODE: "0660"
   });
   try {
     const info = await env.listen();
     const socketMode = statSync(info.ipc.ipcPath).mode & 0o777;
     assert.equal(socketMode, 0o660);
-
-    const status = await sendAdminIpcRequest({
-      ipcPath: info.ipc.ipcPath,
-      method: "admin.status"
-    });
-    const enrollmentMode = statSync(status.enrollmentFilePath).mode & 0o777;
-    assert.equal(enrollmentMode, 0o640);
   } finally {
     await env.cleanup();
   }

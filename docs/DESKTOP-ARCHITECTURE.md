@@ -16,11 +16,11 @@
   - Linux/macOS: Unix domain socket (`<dataDir>/bitvoid-admin.sock`, permissions `0600`).
   - Windows: Named Pipe (`\\.\pipe\bitvoid-server-admin`).
 - **Authentication:**
-  - Unauthenticated bootstrap methods (local IPC only): `admin.status`, `admin.setup`, `admin.login`.
+  - Unauthenticated bootstrap methods (local IPC only): `admin.status`, `admin.login`. `admin.changePassword` is the only other method allowed while the default password must change.
   - All management methods require `authToken` signed with the domain-separated HKDF admin JWT key and backed by an active `admin_sessions` row. Regular Node JWTs are strictly rejected.
 
 ### Implemented IPC Methods
-- **Lifecycle & Bootstrap:** `admin.status`, `admin.setup`, `admin.login`, `admin.logout`, `service.status`, `service.shutdown`
+- **Lifecycle & Bootstrap:** `admin.status`, `admin.login`, `admin.changePassword`, `admin.logout`, `service.status`, `service.shutdown`
 - **Overview & Metrics:** `overview.get`, `metrics.snapshot`, `metrics.nodeTraffic`
 - **Nodes:** `nodes.list`, `nodes.get`, `nodes.setStatus`
 - **Devices & Sessions:** `devices.list`, `devices.revoke`, `sessions.list`, `sessions.revoke`, `sessions.cleanup`
