@@ -1,2 +1,2 @@
-#include <windows.h>
-1 RT_MANIFEST "bitvoid-server-desktop.manifest"
+#include "winuser.h"
+IDI_ICON1 ICON "resources/airmesh.ico"

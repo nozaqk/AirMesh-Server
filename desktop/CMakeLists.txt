@@ -21,6 +21,9 @@ qt_add_executable(bitvoid-server-desktop
 )
 
 if(WIN32)
+    # Icon-only resource: embeds the AirMesh app icon. It must not contain a manifest (see C1010001).
+    target_sources(bitvoid-server-desktop PRIVATE bitvoid-server-desktop.rc)
+
     # MSVC/Qt already emits the executable manifest resource. Supply the custom
     # elevation manifest as the linker input instead of compiling a second RT_MANIFEST.
     target_link_options(bitvoid-server-desktop PRIVATE

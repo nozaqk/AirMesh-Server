@@ -18,7 +18,10 @@ test("Windows desktop embeds the elevation manifest once via the linker, not as 
   const cmake = read("desktop/CMakeLists.txt");
   assert.match(cmake, /\/MANIFEST:EMBED/);
   assert.match(cmake, /\/MANIFESTINPUT:\$\{CMAKE_CURRENT_SOURCE_DIR\}\/bitvoid-server-desktop\.manifest/);
-  assert.doesNotMatch(cmake, /bitvoid-server-desktop\.rc/);
+  // Only the icon-only resource file may be compiled; it must not carry a manifest.
+  const rc = read("desktop/bitvoid-server-desktop.rc");
+  assert.match(rc, /IDI_ICON1 ICON "resources\/airmesh\.ico"/);
+  assert.doesNotMatch(rc, /RT_MANIFEST|\b24\b/);
 });
 
 test("Windows desktop manifest requests administrator elevation for service control", () => {
@@ -41,4 +44,12 @@ test("Windows upgrade stops the previous service via the logged stop script, not
   assert.match(script, /sc\.exe stop/);
   assert.match(script, /Stop-Process -Id/);
   assert.match(script, /exit 2/);
+});
+
+test("Windows app icon is embedded in the desktop exe and used by the installer", () => {
+  const cmake = read("desktop/CMakeLists.txt");
+  const iss = read("packaging/windows/bitvoid-server.iss");
+  assert.match(cmake, /target_sources\(bitvoid-server-desktop PRIVATE bitvoid-server-desktop\.rc\)/);
+  assert.match(iss, /SetupIconFile=\.\.\\\.\.\\desktop\\resources\\airmesh\.ico/);
+  assert.match(iss, /Flags: nowait postinstall skipifsilent shellexec/);
 });
