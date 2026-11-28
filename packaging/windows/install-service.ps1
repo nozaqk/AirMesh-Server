@@ -148,8 +148,8 @@ function Wait-ServiceAndIpcReady {
         $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($svc -and $svc.Status -eq "Running") {
             try {
-                $pipes = [System.IO.Directory]::GetFiles("\\.\pipe\", "*bitvoid-server-admin*")
-                if ($pipes -and $pipes.Count -gt 0) {
+                $pipes = @([System.IO.Directory]::GetFiles("\\.\pipe\", "*bitvoid-server-admin*"))
+                if ($pipes.Count -gt 0) {
                     return $true
                 }
             } catch {
