@@ -38,9 +38,9 @@ int main(int argc, char *argv[]) {
     if (QSystemTrayIcon::isSystemTrayAvailable() && !engine.rootObjects().isEmpty()) {
         auto *mainWindow = qobject_cast<QWindow *>(engine.rootObjects().first());
         auto *tray = new QSystemTrayIcon(&app);
-        tray->setToolTip(QStringLiteral("AirMesh Server Dashboard (Background Service Independent)"));
+        tray->setToolTip(QStringLiteral("AirMesh Server (Background Service Independent)"));
         auto *menu = new QMenu();
-        menu->addAction(QStringLiteral("Show Dashboard"), [mainWindow]() {
+        menu->addAction(QStringLiteral("Show AirMesh Server"), [mainWindow]() {
             if (mainWindow) {
                 mainWindow->show();
                 mainWindow->raise();
@@ -51,7 +51,7 @@ int main(int argc, char *argv[]) {
             backend.refreshAll();
         });
         menu->addSeparator();
-        menu->addAction(QStringLiteral("Close Dashboard (Keep Server Running)"), &app, &QCoreApplication::quit);
+        menu->addAction(QStringLiteral("Close AirMesh Server (Keep Server Running)"), &app, &QCoreApplication::quit);
         tray->setContextMenu(menu);
         tray->show();
     }

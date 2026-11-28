@@ -35,16 +35,16 @@ Source: "stop-previous-service.ps1"; DestDir: "{tmp}"; Flags: dontcopy deleteaft
 Source: "..\..\dist\stage-windows\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\AirMesh Server Dashboard"; Filename: "{app}\desktop\bitvoid-server-desktop.exe"
+Name: "{group}\AirMesh Server"; Filename: "{app}\desktop\bitvoid-server-desktop.exe"
 Name: "{group}\Uninstall AirMesh Server"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\AirMesh Server Dashboard"; Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Tasks: desktopicon
+Name: "{autodesktop}\AirMesh Server"; Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut for AirMesh Server Dashboard"; GroupDescription: "Additional shortcuts:"
+Name: "desktopicon"; Description: "Create a desktop shortcut for AirMesh Server"; GroupDescription: "Additional shortcuts:"
 Name: "installservice"; Description: "Install and start AirMesh Server background Windows Service"; GroupDescription: "Background service:"; Flags: checkedonce
 
 [Run]
-Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Description: "Launch AirMesh Server Dashboard"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Description: "Launch AirMesh Server"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\packaging\windows\install-service.ps1"" -Action uninstall -InstallDir ""{app}"""; Flags: runhidden waituntilterminated
