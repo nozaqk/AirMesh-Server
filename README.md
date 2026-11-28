@@ -67,6 +67,17 @@ npm run test:security   # Brute-force lockout, JWT tampering, SQLi safety, cross
 
 ---
 
+## Default Administrator Login
+
+On first start, the Server creates the built-in administrator:
+
+- **Username:** `AirMesh.Bit`
+- **Password:** `Airmesh123`
+
+The dashboard requires a new password at the first sign-in. Only the password can be changed; the username stays `AirMesh.Bit`.
+
+> **Security:** this default is public in the source code. Change it on every deployed server.
+
 ## Documentation
 
 - [Authoritative Server API v1 Contract](docs/SERVER-API-V1.md)
