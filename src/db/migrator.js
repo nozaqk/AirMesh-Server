@@ -13,8 +13,14 @@ function ensureMigrationsTable(db) {
   `);
 }
 
-function computeMigrationChecksum(migration) {
-  return sha256Hex(`${migration.version}:${migration.name}:${migration.up.toString()}`);
+export function computeMigrationChecksum(migration) {
+  const normalizedSource = migration.up.toString().replace(/\r\n/g, "\n");
+  return sha256Hex(`${migration.version}:${migration.name}:${normalizedSource}`);
+}
+
+export function computeLegacyCrlfMigrationChecksum(migration) {
+  const crlfSource = migration.up.toString().replace(/\r\n/g, "\n").replace(/\n/g, "\r\n");
+  return sha256Hex(`${migration.version}:${migration.name}:${crlfSource}`);
 }
 
 function hasExistingApplicationTables(db) {
@@ -43,7 +49,8 @@ export function runMigrations(db, migrations, { dbPath = null, preMigrationBacku
     const existing = appliedMap.get(migration.version);
     if (existing) {
       const expectedChecksum = computeMigrationChecksum(migration);
-      if (existing.checksum !== expectedChecksum) {
+      const legacyCrlfChecksum = computeLegacyCrlfMigrationChecksum(migration);
+      if (existing.checksum !== expectedChecksum && existing.checksum !== legacyCrlfChecksum) {
         throw new Error(
           `Migration checksum mismatch for v${migration.version} (${migration.name}). ` +
             "Never modify an already-applied migration; create a new versioned migration instead."

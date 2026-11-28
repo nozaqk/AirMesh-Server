@@ -31,21 +31,29 @@ QString IpcClient::resolveDefaultIpcPath() {
     }
     const QString xdg = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     const QString systemSocket = QStringLiteral("/var/lib/bitvoid-server/bitvoid-admin.sock");
+    const QString userSocket = QDir(xdg + QStringLiteral("/bitvoid-server")).filePath(QStringLiteral("bitvoid-admin.sock"));
     if (QFileInfo::exists(systemSocket)) {
         return systemSocket;
     }
-    return QDir(xdg + QStringLiteral("/bitvoid-server")).filePath(QStringLiteral("bitvoid-admin.sock"));
+    if (QFileInfo::exists(userSocket)) {
+        return userSocket;
+    }
+    if (QFileInfo::exists(QStringLiteral("/var/lib/bitvoid-server"))) {
+        return systemSocket;
+    }
+    return userSocket;
 #endif
 }
 
 void IpcClient::setIpcPath(const QString &path) {
     if (!path.trimmed().isEmpty()) {
         m_ipcPath = path.trimmed();
+        m_hasCustomPath = true;
     }
 }
 
 QString IpcClient::ipcPath() const {
-    return m_ipcPath;
+    return m_hasCustomPath ? m_ipcPath : resolveDefaultIpcPath();
 }
 
 void IpcClient::setAuthToken(const QString &token) {
@@ -61,80 +69,100 @@ void IpcClient::sendRequest(const QString &method,
                             ResultCallback callback,
                             int timeoutMs)
 {
+    const QString targetPath = ipcPath();
+    m_ipcPath = targetPath;
+
     auto *socket = new QLocalSocket(this);
     auto *timer = new QTimer(socket);
     timer->setSingleShot(true);
 
     auto settled = std::make_shared<bool>(false);
     auto buffer = std::make_shared<QByteArray>();
+    const quint64 reqId = m_nextId++;
 
-    auto finish = [socket, timer, settled, callback](bool ok, const QJsonObject &result, const QString &errorMsg) {
+    QJsonObject finalParams = params;
+    if (!m_authToken.isEmpty() && !finalParams.contains(QStringLiteral("authToken"))) {
+        finalParams.insert(QStringLiteral("authToken"), m_authToken);
+    }
+
+    QJsonObject payload{
+        {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+        {QStringLiteral("id"), static_cast<qint64>(reqId)},
+        {QStringLiteral("method"), method},
+        {QStringLiteral("params"), finalParams}
+    };
+
+    const QByteArray wire = QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n';
+
+    auto finish = [socket, timer, settled, callback](bool ok, const QJsonObject &res, const QString &err) {
         if (*settled) return;
         *settled = true;
         timer->stop();
-        socket->abort();
+        socket->disconnectFromServer();
         socket->deleteLater();
         if (callback) {
-            callback(ok, result, errorMsg);
+            callback(ok, res, err);
         }
     };
 
-    const QString reqId = QStringLiteral("qt_%1").arg(m_nextId++);
-    QJsonObject request;
-    request.insert(QStringLiteral("jsonrpc"), QStringLiteral("2.0"));
-    request.insert(QStringLiteral("id"), reqId);
-    request.insert(QStringLiteral("method"), method);
-    request.insert(QStringLiteral("params"), params);
-    if (!m_authToken.isEmpty()) {
-        request.insert(QStringLiteral("authToken"), m_authToken);
-    }
-
-    const QByteArray wireFrame = QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n';
-
-    connect(timer, &QTimer::timeout, socket, [finish, method]() {
-        finish(false, QJsonObject(), QStringLiteral("Local IPC request timed out: %1").arg(method));
+    connect(timer, &QTimer::timeout, socket, [finish]() {
+        finish(false, QJsonObject{}, QStringLiteral("Timed out waiting for response from local BitVoid Server IPC."));
     });
 
-    connect(socket, &QLocalSocket::errorOccurred, socket, [socket, finish](QLocalSocket::LocalSocketError) {
-        finish(false, QJsonObject(), QStringLiteral("Local IPC connection error: %1").arg(socket->errorString()));
-    });
-
-    connect(socket, &QLocalSocket::connected, socket, [socket, wireFrame]() {
-        socket->write(wireFrame);
+    connect(socket, &QLocalSocket::connected, socket, [socket, wire]() {
+        socket->write(wire);
         socket->flush();
     });
 
     connect(socket, &QLocalSocket::readyRead, socket, [socket, buffer, finish]() {
         buffer->append(socket->readAll());
-        const int nlIndex = buffer->indexOf('\n');
-        if (nlIndex < 0) return;
+        const int nl = buffer->indexOf('\n');
+        if (nl < 0) return;
 
-        const QByteArray line = buffer->left(nlIndex).trimmed();
-        QJsonParseError parseError;
+        const QByteArray line = buffer->left(nl).trimmed();
+        QJsonParseError parseError{};
         const QJsonDocument doc = QJsonDocument::fromJson(line, &parseError);
         if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-            finish(false, QJsonObject(), QStringLiteral("Malformed JSON-RPC response from Server IPC."));
+            finish(false, QJsonObject{}, QStringLiteral("Invalid JSON-RPC response from local Server."));
             return;
         }
-
         const QJsonObject obj = doc.object();
         if (obj.contains(QStringLiteral("error")) && obj.value(QStringLiteral("error")).isObject()) {
             const QJsonObject errObj = obj.value(QStringLiteral("error")).toObject();
-            finish(false, errObj, errObj.value(QStringLiteral("message")).toString(QStringLiteral("IPC error")));
+            const QString msg = errObj.value(QStringLiteral("message")).toString(QStringLiteral("Unknown IPC error"));
+            finish(false, errObj, msg);
             return;
         }
+        finish(true, obj.value(QStringLiteral("result")).toObject(), QString{});
+    });
 
-        const QJsonValue resultVal = obj.value(QStringLiteral("result"));
-        finish(true, resultVal.isObject() ? resultVal.toObject() : QJsonObject(), QString());
+    connect(socket, &QLocalSocket::errorOccurred, socket, [socket, targetPath, finish](QLocalSocket::LocalSocketError err) {
+        if (err == QLocalSocket::PeerClosedError) return;
+        if (err == QLocalSocket::ServerNotFoundError || err == QLocalSocket::ConnectionRefusedError) {
+            finish(
+                false,
+                QJsonObject{},
+                QStringLiteral(
+                    "AirMesh Server background service is not running yet (local IPC endpoint %1 is unavailable). "
+                    "Click \"Start Service\" below to start the server."
+                ).arg(targetPath)
+            );
+            return;
+        }
+        if (err == QLocalSocket::SocketAccessError) {
+            finish(
+                false,
+                QJsonObject{},
+                QStringLiteral(
+                    "Permission denied connecting to local IPC endpoint %1. "
+                    "Run AirMesh Server as Administrator (Windows) or ensure your user has access to the service socket."
+                ).arg(targetPath)
+            );
+            return;
+        }
+        finish(false, QJsonObject{}, QStringLiteral("Local IPC connection error: %1").arg(socket->errorString()));
     });
 
     timer->start(timeoutMs);
-    // QLocalSocket expects the bare pipe name on Windows ("bitvoid-server-admin"), not the full
-    // "\\\\.\\pipe\\..." path that the Node server listens on. Passing the full path fails with "Invalid name".
-    QString serverName = m_ipcPath;
-    const QString pipePrefix = QStringLiteral("\\\\.\\pipe\\");
-    if (serverName.startsWith(pipePrefix, Qt::CaseInsensitive)) {
-        serverName = serverName.mid(pipePrefix.size());
-    }
-    socket->connectToServer(serverName);
+    socket->connectToServer(targetPath);
 }

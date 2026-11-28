@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(BitVoidServerDesktop VERSION 1.1.0 LANGUAGES CXX)
+project(BitVoidServerDesktop VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,13 +54,28 @@ qt_add_qml_module(bitvoid-server-desktop
         qml/views/SettingsUpdatesView.qml
 )
 
+qt_add_resources(bitvoid-server-desktop "desktop_icons"
+    PREFIX "/icons"
+    BASE "resources"
+    FILES
+        resources/app-icon.png
+)
+
 set_target_properties(bitvoid-server-desktop PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_GUI_IDENTIFIER com.bitvoid.server.desktop
+    MACOSX_BUNDLE_BUNDLE_NAME "AirMesh Server"
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
     WIN32_EXECUTABLE TRUE
 )
+
+if(UNIX AND NOT APPLE)
+    set_target_properties(bitvoid-server-desktop PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE
+        INSTALL_RPATH "$ORIGIN/lib"
+    )
+endif()
 
 target_link_libraries(bitvoid-server-desktop PRIVATE
     Qt6::Core

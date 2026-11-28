@@ -2,15 +2,33 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidateSet("install", "uninstall", "start", "stop", "restart")]
     [string]$Action,
-    [string]$InstallDir = "$env:ProgramFiles\AirMesh Server",
+    [string]$InstallDir = "",
     [string]$DataDir = "$env:ProgramData\BitVoidServer"
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+if ([string]::IsNullOrWhiteSpace($InstallDir)) {
+    $legacyDir = Join-Path $env:ProgramFiles "BitVoid Server"
+    $airmeshDir = Join-Path $env:ProgramFiles "AirMesh Server"
+    if (Test-Path -LiteralPath $legacyDir) {
+        $InstallDir = $legacyDir
+    } else {
+        $InstallDir = $airmeshDir
+    }
+}
+
 $ServiceName = "BitVoidServer"
 $EnvFile = Join-Path $DataDir "server.env"
 $WrapperExe = Join-Path $InstallDir "BitVoidServer.exe"
+
+function New-TokenSecret {
+    $bytes = New-Object byte[] 48
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($bytes)
+}
 
 function Invoke-WinSw {
     param([Parameter(Mandatory = $true)][string[]]$Arguments)
@@ -23,24 +41,83 @@ function Invoke-WinSw {
     }
 }
 
+function Read-EnvTextNormalized {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $raw = [System.IO.File]::ReadAllBytes($Path)
+    if ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF) {
+        return [System.Text.Encoding]::UTF8.GetString($raw, 3, $raw.Length - 3)
+    }
+    if ($raw.Length -ge 2 -and $raw[0] -eq 0xFF -and $raw[1] -eq 0xFE) {
+        return [System.Text.Encoding]::Unicode.GetString($raw, 2, $raw.Length - 2)
+    }
+    if ($raw.Length -ge 2 -and $raw[0] -eq 0xFE -and $raw[1] -eq 0xFF) {
+        return [System.Text.Encoding]::BigEndianUnicode.GetString($raw, 2, $raw.Length - 2)
+    }
+    return [System.Text.Encoding]::UTF8.GetString($raw)
+}
+
 function Ensure-DataAndConfig {
     New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $DataDir "logs") -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $DataDir "service-logs") -Force | Out-Null
-    if (-not (Test-Path -LiteralPath $EnvFile -PathType Leaf)) {
-        $bytes = New-Object byte[] 48
-        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-        $secret = [Convert]::ToBase64String($bytes)
-        $lines = @(
-            "BITVOID_TOKEN_SECRET=$secret"
-            "BITVOID_HOST=0.0.0.0"
-            "BITVOID_PORT=8787"
-            "BITVOID_DISPLAY_NAME=AirMesh Local Server"
-            "BITVOID_USE_OS_DATA_DIR=true"
-            "BITVOID_DATA_DIR=$DataDir"
-            "BITVOID_DEPLOYMENT_MODE=self-hosted"
-            "BITVOID_NETWORK_MODE=lan"
-        )
+
+    $needsWrite = $false
+    $map = [ordered]@{}
+
+    if (Test-Path -LiteralPath $EnvFile -PathType Leaf) {
+        $text = Read-EnvTextNormalized -Path $EnvFile
+        foreach ($rawLine in ($text -split "\r?\n")) {
+            $trimmed = $rawLine.Trim()
+            if ([string]::IsNullOrWhiteSpace($trimmed) -or $trimmed.StartsWith("#")) {
+                continue
+            }
+            $eqIdx = $trimmed.IndexOf("=")
+            if ($eqIdx -gt 0) {
+                $k = $trimmed.Substring(0, $eqIdx).Trim()
+                $v = $trimmed.Substring($eqIdx + 1).Trim()
+                if ($k.Length -gt 0) {
+                    $map[$k] = $v
+                }
+            }
+        }
+        $existingSecret = if ($map.Contains("BITVOID_TOKEN_SECRET")) { [string]$map["BITVOID_TOKEN_SECRET"] } else { "" }
+        if ($existingSecret.Length -lt 32 -or $existingSecret.Contains("replace-with-a-long-random-secret")) {
+            $map["BITVOID_TOKEN_SECRET"] = New-TokenSecret
+            $needsWrite = $true
+        }
+        if (-not $map.Contains("BITVOID_HOST")) { $map["BITVOID_HOST"] = "0.0.0.0"; $needsWrite = $true }
+        if (-not $map.Contains("BITVOID_PORT")) { $map["BITVOID_PORT"] = "8787"; $needsWrite = $true }
+        if (-not $map.Contains("BITVOID_DISPLAY_NAME")) { $map["BITVOID_DISPLAY_NAME"] = "AirMesh Local Server"; $needsWrite = $true }
+        if (-not $map.Contains("BITVOID_USE_OS_DATA_DIR")) { $map["BITVOID_USE_OS_DATA_DIR"] = "true"; $needsWrite = $true }
+        if (-not $map.Contains("BITVOID_DATA_DIR")) { $map["BITVOID_DATA_DIR"] = $DataDir; $needsWrite = $true }
+        if (-not $map.Contains("BITVOID_DEPLOYMENT_MODE")) { $map["BITVOID_DEPLOYMENT_MODE"] = "self-hosted"; $needsWrite = $true }
+        if (-not $map.Contains("BITVOID_NETWORK_MODE")) { $map["BITVOID_NETWORK_MODE"] = "lan"; $needsWrite = $true }
+
+        $rawBytes = [System.IO.File]::ReadAllBytes($EnvFile)
+        if ($rawBytes.Length -ge 2 -and (
+            ($rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB) -or
+            ($rawBytes[0] -eq 0xFF -and $rawBytes[1] -eq 0xFE) -or
+            ($rawBytes[0] -eq 0xFE -and $rawBytes[1] -eq 0xFF)
+        )) {
+            $needsWrite = $true
+        }
+    } else {
+        $map["BITVOID_TOKEN_SECRET"] = New-TokenSecret
+        $map["BITVOID_HOST"] = "0.0.0.0"
+        $map["BITVOID_PORT"] = "8787"
+        $map["BITVOID_DISPLAY_NAME"] = "AirMesh Local Server"
+        $map["BITVOID_USE_OS_DATA_DIR"] = "true"
+        $map["BITVOID_DATA_DIR"] = $DataDir
+        $map["BITVOID_DEPLOYMENT_MODE"] = "self-hosted"
+        $map["BITVOID_NETWORK_MODE"] = "lan"
+        $needsWrite = $true
+    }
+
+    if ($needsWrite) {
+        $lines = @()
+        foreach ($k in $map.Keys) {
+            $lines += "$k=$($map[$k])"
+        }
         [System.IO.File]::WriteAllText(
             $EnvFile,
             (($lines -join [Environment]::NewLine) + [Environment]::NewLine),
@@ -64,6 +141,45 @@ function Ensure-DataAndConfig {
     & icacls.exe $EnvFile | Write-Host
 }
 
+function Wait-ServiceAndIpcReady {
+    param([int]$TimeoutSeconds = 20)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($svc -and $svc.Status -eq "Running") {
+            try {
+                $pipes = @([System.IO.Directory]::GetFiles("\\.\pipe\", "*bitvoid-server-admin*"))
+                if ($pipes.Count -gt 0) {
+                    return $true
+                }
+            } catch {
+                # Keep polling while named pipe initializes
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+
+    $finalSvc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($finalSvc -and $finalSvc.Status -eq "Running") {
+        return $true
+    }
+    return $false
+}
+
+function Write-ServiceFailureDiagnostics {
+    foreach ($logFile in @(
+        (Join-Path $DataDir "logs\bitvoid-server.log"),
+        (Join-Path $DataDir "service-logs\BitVoidServer.err.log"),
+        (Join-Path $DataDir "service-logs\BitVoidServer.out.log"),
+        (Join-Path $DataDir "service-logs\BitVoidServer.wrapper.log")
+    )) {
+        if (Test-Path -LiteralPath $logFile -PathType Leaf) {
+            Write-Host "---- $logFile ----"
+            Get-Content -LiteralPath $logFile -Tail 60 | Write-Host
+        }
+    }
+}
+
 function Remove-ExistingService {
     $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     if (-not $existing) { return }
@@ -85,7 +201,6 @@ function Remove-ExistingService {
         }
         & sc.exe delete $ServiceName | Out-Null
     }
-    $remaining = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     for ($i = 0; $i -lt 20; $i++) {
         if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { return }
         Start-Sleep -Milliseconds 500
@@ -110,10 +225,15 @@ switch ($Action) {
         Invoke-WinSw -Arguments @("install")
         Invoke-WinSw -Arguments @("start")
 
+        if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 25)) {
+            Write-ServiceFailureDiagnostics
+            throw "AirMesh Server service stopped during startup. Review logs under $DataDir\service-logs."
+        }
+
         if (-not (Get-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -ErrorAction SilentlyContinue)) {
             New-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Private | Out-Null
         }
-        Write-Host "AirMesh Server Windows Service installed and started."
+        Write-Host "AirMesh Server Windows Service installed and running."
         Write-Host "Persistent data is stored at $DataDir and will be preserved by upgrades and uninstall."
     }
     "uninstall" {
@@ -121,10 +241,23 @@ switch ($Action) {
         Remove-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -ErrorAction SilentlyContinue
         Write-Host "AirMesh Server service removed. Persistent data at $DataDir was intentionally preserved."
     }
-    "start"   { Invoke-WinSw -Arguments @("start") }
+    "start" {
+        Invoke-WinSw -Arguments @("start")
+        if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 20)) {
+            Write-ServiceFailureDiagnostics
+            throw "AirMesh Server service did not remain running after start."
+        }
+    }
     "stop"    { Invoke-WinSw -Arguments @("stop") }
     "restart" {
-        Invoke-WinSw -Arguments @("stop")
+        $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($svc -and $svc.Status -ne "Stopped") {
+            Invoke-WinSw -Arguments @("stop")
+        }
         Invoke-WinSw -Arguments @("start")
+        if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 20)) {
+            Write-ServiceFailureDiagnostics
+            throw "AirMesh Server service did not remain running after restart."
+        }
     }
 }

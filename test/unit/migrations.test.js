@@ -6,7 +6,11 @@ import { tmpdir } from "node:os";
 import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
 import { openDatabase, runIntegrityCheck } from "../../src/db/database.js";
-import { getMigrationStatus, runMigrations } from "../../src/db/migrator.js";
+import {
+  computeLegacyCrlfMigrationChecksum,
+  getMigrationStatus,
+  runMigrations
+} from "../../src/db/migrator.js";
 import { MIGRATIONS } from "../../src/db/migrations/index.js";
 import { sha256Hex } from "../../src/security/crypto.js";
 
@@ -103,6 +107,21 @@ test("Tampering with an already-applied migration triggers a checksum mismatch e
       m.version === 1 ? { ...m, up: () => { /* mutated */ } } : m
     );
     assert.throws(() => runMigrations(db, mutated), /checksum mismatch/i);
+  } finally {
+    db.close();
+  }
+});
+
+test("Legacy CRLF-computed migration checksums remain compatible with LF-normalized migrator", () => {
+  const db = openDatabase(":memory:");
+  try {
+    runMigrations(db, MIGRATIONS);
+    for (const m of MIGRATIONS) {
+      const crlfChecksum = computeLegacyCrlfMigrationChecksum(m);
+      db.prepare("UPDATE schema_migrations SET checksum = ? WHERE version = ?").run(crlfChecksum, m.version);
+    }
+    const rerun = runMigrations(db, MIGRATIONS);
+    assert.equal(rerun.applied.length, 0);
   } finally {
     db.close();
   }

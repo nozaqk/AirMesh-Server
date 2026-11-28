@@ -7,7 +7,7 @@
 /**
  * OS-native background Server service lifecycle manager & independent failure diagnostics.
  * Remains functional even when the AirMesh Server background service is stopped or crashed,
- * allowing administrators to inspect disk logs and start/stop/restart the service.
+ * allowing administrators to inspect Server and OS wrapper logs and start/stop/restart the service.
  */
 class ServiceController : public QObject {
     Q_OBJECT
@@ -21,14 +21,17 @@ public:
     bool restartService(QString *outputMessage = nullptr) const;
 
     /**
-     * Read trailing log lines directly from disk for diagnosing service startup failures
-     * when the background service IPC channel is unreachable.
+     * Read trailing log lines directly from disk (including OS service wrapper stdout/stderr logs)
+     * for diagnosing service startup failures when the background service IPC channel is unreachable.
      */
     QStringList readOfflineDiskLogs(int maxLines = 120) const;
 
     static QString resolveDefaultLogFilePath();
+    static QStringList resolveOfflineLogPaths();
 
 private:
     bool runOsCommand(const QString &program, const QStringList &args, QString *out) const;
     QString resolveWindowsServiceWrapperPath() const;
+    bool runLinuxSystemctl(const QString &action, QString *out) const;
+    bool startStandaloneBundledServer(QString *out) const;
 };

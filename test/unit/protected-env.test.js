@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { resolveProtectedEnvFile, loadProtectedEnv } from "../../src/config/protectedEnv.js";
+import {
+  resolveProtectedEnvFile,
+  resolveBootstrapLogDir,
+  loadProtectedEnv
+} from "../../src/config/protectedEnv.js";
 
 test("Windows resolves server.env inside the protected ProgramData directory", () => {
   assert.equal(
@@ -44,6 +48,39 @@ test("loadProtectedEnv loads CRLF env files and never overrides existing variabl
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("loadProtectedEnv decodes UTF-8 BOM and UTF-16LE BOM env files accurately", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bv-env-bom-"));
+  const utf8BomFile = join(dir, "utf8bom.env");
+  const utf16LeFile = join(dir, "utf16le.env");
+  try {
+    const body = "BV_BOM_KEY=secret-value-with-at-least-32-characters!!\r\n";
+    writeFileSync(utf8BomFile, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(body, "utf8")]));
+    writeFileSync(utf16LeFile, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(body, "utf16le")]));
+
+    delete process.env.BV_BOM_KEY;
+    const r1 = loadProtectedEnv({ DOTENV_CONFIG_PATH: utf8BomFile }, "linux");
+    assert.equal(r1.loaded, true);
+    assert.equal(process.env.BV_BOM_KEY, "secret-value-with-at-least-32-characters!!");
+
+    delete process.env.BV_BOM_KEY;
+    const r2 = loadProtectedEnv({ DOTENV_CONFIG_PATH: utf16LeFile }, "linux");
+    assert.equal(r2.loaded, true);
+    assert.equal(process.env.BV_BOM_KEY, "secret-value-with-at-least-32-characters!!");
+    delete process.env.BV_BOM_KEY;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolveBootstrapLogDir honors BITVOID_LOG_DIR, BITVOID_DATA_DIR, and OS defaults", () => {
+  assert.match(resolveBootstrapLogDir({ BITVOID_LOG_DIR: "/tmp/custom-logs" }, "linux"), /custom-logs$/);
+  assert.match(resolveBootstrapLogDir({ BITVOID_DATA_DIR: "/tmp/custom-data" }, "linux"), /custom-data[\\/]logs$/);
+  assert.equal(
+    resolveBootstrapLogDir({ ProgramData: "C:\\ProgramData" }, "win32"),
+    "C:\\ProgramData\\BitVoidServer\\logs"
+  );
 });
 
 test("loadProtectedEnv reports a missing file without failing startup", () => {

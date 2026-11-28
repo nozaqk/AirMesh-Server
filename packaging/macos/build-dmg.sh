@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.1.0}"
-APP_BUNDLE="${2:-dist/stage-macos/BitVoid Server.app}"
+VERSION="${1:-1.2.0}"
+APP_BUNDLE="${2:-dist/stage-macos/AirMesh Server.app}"
 OUT_DIR="${3:-dist}"
 
 if [ ! -d "$APP_BUNDLE" ]; then
@@ -14,7 +14,8 @@ mkdir -p "$OUT_DIR"
 DMG_STAGE="$(mktemp -d)"
 trap 'rm -rf "$DMG_STAGE"' EXIT
 
-cp -a "$APP_BUNDLE" "$DMG_STAGE/"
+APP_BASENAME="$(basename "$APP_BUNDLE")"
+cp -a "$APP_BUNDLE" "$DMG_STAGE/$APP_BASENAME"
 ln -s /Applications "$DMG_STAGE/Applications"
 cp packaging/macos/INSTALL.txt "$DMG_STAGE/INSTALL.txt"
 cp "packaging/macos/Install AirMesh Server.command" "$DMG_STAGE/Install AirMesh Server.command"
@@ -25,7 +26,9 @@ DMG_OUT="${OUT_DIR}/AirMesh-Server-${VERSION}-macos.dmg"
 rm -f "$DMG_OUT"
 
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
-  codesign --deep --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$DMG_STAGE/BitVoid Server.app"
+  codesign --deep --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$DMG_STAGE/$APP_BASENAME"
+else
+  codesign --deep --force --sign - "$DMG_STAGE/$APP_BASENAME"
 fi
 
 hdiutil create -volname "AirMesh Server ${VERSION}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"

@@ -53,3 +53,25 @@ test("Windows app icon is embedded in the desktop exe and used by the installer"
   assert.match(iss, /SetupIconFile=\.\.\\\.\.\\desktop\\resources\\airmesh\.ico/);
   assert.match(iss, /Flags: nowait postinstall skipifsilent shellexec/);
 });
+
+test("Cross-platform service recovery, IPC diagnostics, and bundle alignment are enforced", () => {
+  const xml = read("packaging/windows/BitVoidServer.xml");
+  const onfailures = xml.match(/<onfailure\s+action="restart"/g) || [];
+  assert.ok(onfailures.length >= 3, "WinSW should configure at least 3 restart recovery actions");
+
+  const ipcCpp = read("desktop/src/IpcClient.cpp");
+  assert.match(ipcCpp, /QLocalSocket::ServerNotFoundError/);
+  assert.match(ipcCpp, /AirMesh Server background service is not running yet/);
+
+  const plist = read("packaging/macos/com.bitvoid.server.plist");
+  assert.match(plist, /\/Applications\/AirMesh Server\.app\/Contents\/Resources\/start-server\.sh/);
+
+  const startSh = read("packaging/macos/start-server.sh");
+  assert.match(startSh, /DOTENV_CONFIG_PATH/);
+  assert.doesNotMatch(startSh, /--env-file=/);
+
+  const releaseYml = read(".github/workflows/release.yml");
+  assert.match(releaseYml, /AirMesh Server\.app/);
+  assert.match(releaseYml, /stage-qt-runtime\.sh/);
+  assert.match(releaseYml, /--latest/);
+});

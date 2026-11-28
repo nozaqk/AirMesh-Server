@@ -6,6 +6,8 @@ import { API_VERSION, MDNS_CONFIG } from "../config/constants.js";
  * Publishes both `_bitvoid-server._tcp` (canonical) and `_http._tcp` (Android v1 compatibility)
  * with stable TXT identity fields (`serverId`, `api`, `version`, `tls`, `mode`).
  * Explicitly link-local only: disabled in VPN-only mode or when BITVOID_MDNS_ENABLED=false.
+ * Handles asynchronous UDP 5353 socket conflicts (e.g. Windows Dnscache / Chrome mDNS) gracefully
+ * without crashing the background Server process.
  */
 export class DiscoveryService {
   constructor({ config, serverId, logService = null }) {
@@ -15,6 +17,23 @@ export class DiscoveryService {
     this.bonjour = null;
     this.publishedServices = [];
     this.active = false;
+    this.lastError = null;
+  }
+
+  _handleAsyncError(err) {
+    const message = err?.message || String(err);
+    this.lastError = message;
+    if (this.logService) {
+      this.logService.write({
+        level: "warn",
+        component: "discovery",
+        eventCode: "mdns.failed",
+        message: `mDNS advertisement degraded/unavailable: ${message}`
+      });
+    }
+    if (err?.code === "EACCES" || err?.code === "EADDRINUSE") {
+      this.stop();
+    }
   }
 
   start(actualPort = this.config.port) {
@@ -43,19 +62,43 @@ export class DiscoveryService {
     };
 
     try {
-      this.bonjour = new Bonjour();
+      this.lastError = null;
+      this.bonjour = new Bonjour({}, (err) => this._handleAsyncError(err));
+      const mdns = this.bonjour?.server?.mdns;
+      if (mdns && typeof mdns.on === "function") {
+        mdns.on("error", (err) => this._handleAsyncError(err));
+        mdns.on("warning", (err) => {
+          if (this.logService) {
+            this.logService.write({
+              level: "debug",
+              component: "discovery",
+              eventCode: "mdns.warning",
+              message: `mDNS warning: ${err?.message || String(err)}`
+            });
+          }
+        });
+      }
+
       const primary = this.bonjour.publish({
         name: this.config.displayName || MDNS_CONFIG.DEFAULT_INSTANCE_NAME,
         type: MDNS_CONFIG.PRIMARY_SERVICE_TYPE,
         port: actualPort,
         txt
       });
+      if (primary && typeof primary.on === "function") {
+        primary.on("error", (err) => this._handleAsyncError(err));
+      }
+
       const compat = this.bonjour.publish({
         name: `${MDNS_CONFIG.DEFAULT_INSTANCE_NAME} (${this.serverId.slice(0, 10)})`,
         type: MDNS_CONFIG.COMPAT_SERVICE_TYPE,
         port: actualPort,
         txt
       });
+      if (compat && typeof compat.on === "function") {
+        compat.on("error", (err) => this._handleAsyncError(err));
+      }
+
       this.publishedServices = [
         { type: `_${MDNS_CONFIG.PRIMARY_SERVICE_TYPE}._tcp`, port: actualPort, handle: primary },
         { type: `_${MDNS_CONFIG.COMPAT_SERVICE_TYPE}._tcp`, port: actualPort, handle: compat }
@@ -74,6 +117,7 @@ export class DiscoveryService {
 
       return { started: true, services: this.getStatus().services };
     } catch (err) {
+      this.lastError = err?.message || String(err);
       this.stop();
       if (this.logService) {
         this.logService.write({
@@ -110,6 +154,7 @@ export class DiscoveryService {
       enabled: Boolean(this.config.mdnsEnabled && this.config.networkMode !== "vpn"),
       active: this.active,
       scope: "link-local-only",
+      lastError: this.lastError || undefined,
       services: this.publishedServices.map((s) => ({ type: s.type, port: s.port }))
     };
   }

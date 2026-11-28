@@ -4,6 +4,7 @@ import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import { mkdirSync } from "node:fs";
+import net from "node:net";
 import { LIMITS } from "./config/constants.js";
 import { loadConfig } from "./config/env.js";
 import { getOrCreateServerId, openDatabase } from "./db/database.js";
@@ -327,11 +328,23 @@ export async function createServerInstance({ config = null, env = process.env, o
       shutdownCallback = fn;
     },
     async start() {
+      const strictPort =
+        String(overrides.BITVOID_STRICT_PORT ?? env.BITVOID_STRICT_PORT ?? "")
+          .trim()
+          .toLowerCase() === "true";
+      const targetPort = await resolveBindablePort({
+        host: resolvedConfig.host,
+        preferredPort: resolvedConfig.port,
+        strictPort,
+        logService
+      });
+
       const address = await app.listen({
         host: resolvedConfig.host,
-        port: resolvedConfig.port
+        port: targetPort
       });
-      const actualPort = app.server.address()?.port ?? resolvedConfig.port;
+      const actualPort = app.server.address()?.port ?? targetPort;
+      ctx.activePort = actualPort;
       const mdnsResult = discoveryService.start(actualPort);
 
       let ipcInfo = { enabled: false, ipcPath: null };
@@ -361,4 +374,50 @@ export async function createServerInstance({ config = null, env = process.env, o
       await app.close();
     }
   };
+}
+
+function canBindPort(host, port) {
+  return new Promise((resolve) => {
+    const tester = net.createServer();
+    tester.unref();
+    tester.once("error", (err) => {
+      resolve({ ok: false, error: err });
+    });
+    tester.listen({ host, port }, () => {
+      tester.close(() => resolve({ ok: true, error: null }));
+    });
+  });
+}
+
+async function resolveBindablePort({ host, preferredPort, strictPort, logService }) {
+  if (!preferredPort || preferredPort === 0) {
+    return 0;
+  }
+
+  const primary = await canBindPort(host, preferredPort);
+  if (primary.ok) {
+    return preferredPort;
+  }
+
+  const code = primary.error?.code;
+  if (strictPort || (code !== "EACCES" && code !== "EADDRINUSE")) {
+    return preferredPort;
+  }
+
+  const fallbacks = [8788, 8789, 8790, 8887, 9787].filter((p) => p !== preferredPort);
+  for (const candidate of fallbacks) {
+    const check = await canBindPort(host, candidate);
+    if (check.ok) {
+      logService.write({
+        level: "warn",
+        component: "server",
+        eventCode: "server.port_fallback",
+        message: `Configured port ${preferredPort} unavailable (${code}); falling back to port ${candidate}.`,
+        context: { preferredPort, fallbackPort: candidate, code }
+      });
+      return candidate;
+    }
+  }
+
+  return preferredPort;
 }
