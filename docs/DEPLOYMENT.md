@@ -10,8 +10,8 @@ No ESP-12E, ESP8266, ESP32, or separate microcontroller gateway is required.
 
 1. Install the platform package for your OS (Windows EXE installer, Linux DEB/RPM/AppImage, or macOS DMG) or run from source with Node.js 22+.
 2. Set BITVOID_DEPLOYMENT_MODE=self-hosted and BITVOID_NETWORK_MODE=lan (or hotspot where hardware supports it).
-3. On first startup, the Server creates a one-time enrollment file (<dataDir>/first-run-enrollment.txt, mode 0600 by default; the Debian/RPM packages use mode 0640 for the restricted desktop-admin group).
-4. Launch the **AirMesh Server Desktop Dashboard**, enter the one-time enrollment code, and create your Server Administrator account (minimum 12-character password). The enrollment file is deleted automatically.
+3. On first startup, the Server creates the built-in Server Administrator **AirMesh.Bit** with the default password **Airmesh123**. No enrollment file or command is needed.
+4. Launch the **AirMesh Server Dashboard** and sign in as **AirMesh.Bit** / **Airmesh123**. The dashboard then requires you to set a new password (minimum 12 characters) before anything else opens. Change the default on every server you deploy.
 
 ### Linux desktop administration permissions
 
@@ -21,7 +21,7 @@ The DEB package runs the Server as the dedicated `bitvoid` service user and expo
 sudo usermod -aG bitvoid-admin "$USER"
 ```
 
-Log out and back in after changing group membership. The group can access the local IPC socket and read the one-time enrollment file, but it cannot read the SQLite database or the Server environment file/token secret.
+Log out and back in after changing group membership. The group can access the local IPC socket, but it cannot read the SQLite database or the Server environment file/token secret.
 
 ### Windows service installation
 

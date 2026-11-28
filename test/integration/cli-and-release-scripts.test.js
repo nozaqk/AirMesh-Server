@@ -24,7 +24,7 @@ test("CLI migration, CLI backup/verify, trust-bundle endpoint, and release check
       execFileSync(process.execPath, ["bin/bitvoid-migrate.js", "up"], { env: envVars, encoding: "utf8" })
     );
     assert.equal(migOut.integrity.ok, true);
-    assert.equal(migOut.migrated.applied.length, 4);
+    assert.equal(migOut.migrated.applied.length, 5);
 
     // 2. bin/bitvoid-backup.js create & verify
     const bkpCreate = JSON.parse(

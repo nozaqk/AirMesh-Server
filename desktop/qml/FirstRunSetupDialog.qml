@@ -22,8 +22,8 @@ Rectangle {
         Text {
             text: !backend.serviceReachable
                   ? "The background AirMesh Server service is not currently reachable over local IPC. You can start the service or inspect offline disk logs below."
-                  : (!backend.initialized
-                     ? "First-Run Security Setup: Enter the one-time local enrollment code created on this computer to register the initial Server Administrator."
+                  : (backend.passwordChangeRequired
+                     ? "Set a new password for " + backend.adminUsername + " to continue. The default password can only be used once, to sign in."
                      : "Sign in with your Server Administrator credentials. Node account passwords cannot access Server administration.")
             color: "#8b949e"
             wrapMode: Text.WordWrap
@@ -94,55 +94,54 @@ Rectangle {
                     }
                 }
 
-                // First-Run Setup Form (No Default Passwords!)
+                // Mandatory password change for the built-in default administrator
                 ColumnLayout {
-                    visible: backend.serviceReachable && !backend.initialized
+                    visible: backend.serviceReachable && backend.passwordChangeRequired
                     Layout.fillWidth: true
                     spacing: 10
 
-                    Text {
-                        text: "Enrollment file: " + backend.enrollmentFilePath
-                        color: "#58a6ff"
-                        font.pixelSize: 11
-                        wrapMode: Text.WrapAnywhere
-                        Layout.fillWidth: true
-                    }
-
                     TextField {
-                        id: enrollCodeField
-                        placeholderText: "One-time Enrollment Code (XXXX-XXXX-...)"
-                        Layout.fillWidth: true
-                    }
-                    TextField {
-                        id: setupUserField
-                        placeholderText: "Administrator Username (2-24 chars)"
-                        Layout.fillWidth: true
-                    }
-                    TextField {
-                        id: setupPassField
-                        placeholderText: "Strong Administrator Password (12+ chars)"
+                        id: currentPassField
+                        placeholderText: "Current password"
                         echoMode: TextInput.Password
                         Layout.fillWidth: true
                     }
-                    Button {
-                        text: "Create Administrator Account"
+                    TextField {
+                        id: newPassField
+                        placeholderText: "New password (12+ characters)"
+                        echoMode: TextInput.Password
                         Layout.fillWidth: true
-                        onClicked: backend.completeFirstRunSetup(
-                            enrollCodeField.text,
-                            setupUserField.text,
-                            setupPassField.text
-                        )
+                    }
+                    TextField {
+                        id: confirmPassField
+                        placeholderText: "Confirm new password"
+                        echoMode: TextInput.Password
+                        Layout.fillWidth: true
+                        onAccepted: backend.changeAdminPassword(currentPassField.text, newPassField.text)
+                    }
+                    Text {
+                        visible: confirmPassField.text.length > 0 && newPassField.text !== confirmPassField.text
+                        text: "The new passwords do not match."
+                        color: "#d29922"
+                        font.pixelSize: 12
+                    }
+                    Button {
+                        text: "Set New Password"
+                        Layout.fillWidth: true
+                        enabled: newPassField.text.length > 0 && newPassField.text === confirmPassField.text
+                        onClicked: backend.changeAdminPassword(currentPassField.text, newPassField.text)
                     }
                 }
 
                 // Returning Administrator Sign-In
                 ColumnLayout {
-                    visible: backend.serviceReachable && backend.initialized
+                    visible: backend.serviceReachable && backend.initialized && !backend.passwordChangeRequired
                     Layout.fillWidth: true
                     spacing: 10
 
                     TextField {
                         id: loginUserField
+                        text: "AirMesh.Bit"
                         placeholderText: "Administrator Username"
                         Layout.fillWidth: true
                     }

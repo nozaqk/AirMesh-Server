@@ -44,7 +44,6 @@ void DashboardBackend::checkServerStatus() {
             m_serviceReachable = ok;
             if (ok) {
                 m_initialized = res.value(QStringLiteral("initialized")).toBool(false);
-                m_enrollmentFilePath = res.value(QStringLiteral("enrollmentFilePath")).toString();
                 if (!m_lastError.isEmpty() && m_lastError.contains(QStringLiteral("Local IPC"))) {
                     setError(QString());
                 }
@@ -57,26 +56,21 @@ void DashboardBackend::checkServerStatus() {
         });
 }
 
-void DashboardBackend::completeFirstRunSetup(const QString &enrollmentCode, const QString &username, const QString &password) {
+void DashboardBackend::changeAdminPassword(const QString &currentPassword, const QString &newPassword) {
     QJsonObject params;
-    params.insert(QStringLiteral("enrollmentCode"), enrollmentCode.trimmed());
-    params.insert(QStringLiteral("username"), username.trimmed());
-    params.insert(QStringLiteral("password"), password);
-    params.insert(QStringLiteral("clientInfo"), QStringLiteral("bitvoid-desktop-qt6"));
+    params.insert(QStringLiteral("currentPassword"), currentPassword);
+    params.insert(QStringLiteral("newPassword"), newPassword);
 
-    m_ipc.sendRequest(QStringLiteral("admin.setup"), params,
-        [this](bool ok, const QJsonObject &res, const QString &err) {
+    m_ipc.sendRequest(QStringLiteral("admin.changePassword"), params,
+        [this](bool ok, const QJsonObject &, const QString &err) {
             if (!ok) {
                 setError(err);
                 return;
             }
-            m_ipc.setAuthToken(res.value(QStringLiteral("token")).toString());
-            m_adminUsername = res.value(QStringLiteral("admin")).toObject().value(QStringLiteral("username")).toString();
-            m_initialized = true;
+            m_passwordChangeRequired = false;
             m_authenticated = true;
-            m_enrollmentFilePath.clear();
             setError(QString());
-            setNotice(QStringLiteral("Administrator account created and signed in."));
+            setNotice(QStringLiteral("Password changed. Signed in as administrator %1.").arg(m_adminUsername));
             emit stateChanged();
             refreshAll();
         });
@@ -95,9 +89,19 @@ void DashboardBackend::loginAdmin(const QString &username, const QString &passwo
                 return;
             }
             m_ipc.setAuthToken(res.value(QStringLiteral("token")).toString());
-            m_adminUsername = res.value(QStringLiteral("admin")).toObject().value(QStringLiteral("username")).toString();
-            m_authenticated = true;
+            const QJsonObject admin = res.value(QStringLiteral("admin")).toObject();
+            m_adminUsername = admin.value(QStringLiteral("username")).toString();
             setError(QString());
+            if (admin.value(QStringLiteral("passwordChangeRequired")).toBool(false)) {
+                // The default administrator must set a new password before the dashboard opens.
+                m_passwordChangeRequired = true;
+                m_authenticated = false;
+                setNotice(QStringLiteral("Set a new password for %1 to continue.").arg(m_adminUsername));
+                emit stateChanged();
+                return;
+            }
+            m_passwordChangeRequired = false;
+            m_authenticated = true;
             setNotice(QStringLiteral("Signed in as administrator %1.").arg(m_adminUsername));
             emit stateChanged();
             refreshAll();
@@ -109,6 +113,7 @@ void DashboardBackend::logoutAdmin() {
         [this](bool, const QJsonObject &, const QString &) {
             m_ipc.setAuthToken(QString());
             m_authenticated = false;
+            m_passwordChangeRequired = false;
             m_adminUsername.clear();
             setNotice(QStringLiteral("Administrator session signed out."));
             emit stateChanged();

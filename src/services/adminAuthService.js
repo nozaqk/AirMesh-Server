@@ -1,22 +1,28 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import {
-  generateEnrollmentCode,
-  generateOpaqueId,
-  nowIso,
-  sha256Hex
-} from "../security/crypto.js";
+import { generateOpaqueId, nowIso, sha256Hex } from "../security/crypto.js";
 import { isValidUsername, normalizeUsername } from "../security/validation.js";
 
 const ADMIN_MIN_PASSWORD_LEN = 12;
 
+// Built-in Server Administrator created on first start when no administrator exists.
+// Its password must be changed once at first login (the dashboard enforces this).
+// The default is public in the source code; it is a product decision and should be rotated on any exposed server.
+export const DEFAULT_ADMIN_USERNAME = "AirMesh.Bit";
+export const DEFAULT_ADMIN_PASSWORD = "Airmesh123";
+
+// Administration methods still allowed while the default password has not been changed.
+export const PASSWORD_CHANGE_ALLOWED_METHODS = Object.freeze([
+  "admin.status",
+  "admin.login",
+  "admin.changePassword",
+  "admin.logout"
+]);
+
 /**
- * Separate Server Administrator Identity & Secure First-Run Enrollment Service.
+ * Server Administrator identity service (local IPC only).
  * - Completely separate from Node (`accounts`) identities.
- * - Never ships a hardcoded or default administrator password.
- * - On first run, generates a single-use random enrollment code written with owner-only
- *   permissions (0600 by default; optional 0640 for an explicitly configured admin group) to `${dataDir}/first-run-enrollment.txt`.
+ * - On first start with no administrator, creates the built-in default administrator flagged for a mandatory password change.
+ * - Passwords are hashed with the configured password hasher; plaintext is never stored or logged.
  */
 export class AdminAuthService {
   constructor({ db, config, passwordHasher, tokenManager, auditService = null }) {
@@ -25,7 +31,6 @@ export class AdminAuthService {
     this.passwordHasher = passwordHasher;
     this.tokenManager = tokenManager;
     this.auditService = auditService;
-    this.enrollmentFilePath = join(this.config.dataDir, "first-run-enrollment.txt");
   }
 
   hasAdministrators() {
@@ -34,196 +39,104 @@ export class AdminAuthService {
   }
 
   /**
-   * Ensure a valid one-time first-run enrollment token exists when no administrator has been created yet.
-   * Returns metadata only (never logs the plaintext code).
+   * Create the built-in default administrator when no administrator exists yet. Idempotent.
    */
-  ensureFirstRunEnrollmentToken() {
+  async ensureDefaultAdministrator() {
     if (this.hasAdministrators()) {
-      this._cleanupEnrollmentFile();
-      return { initialized: true, enrollmentRequired: false, enrollmentFilePath: null };
-    }
-
-    const now = nowIso();
-    const active = this.db
-      .prepare(
-        "SELECT id, expires_at FROM admin_enrollment_tokens WHERE used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
-      )
-      .get(now);
-
-    if (active && existsSync(this.enrollmentFilePath)) {
-      return {
-        initialized: false,
-        enrollmentRequired: true,
-        enrollmentFilePath: this.enrollmentFilePath,
-        expiresAt: active.expires_at
-      };
-    }
-
-    const code = generateEnrollmentCode();
-    const id = generateOpaqueId("enr");
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-
-    this.db
-      .prepare(
-        "INSERT INTO admin_enrollment_tokens (id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)"
-      )
-      .run(id, sha256Hex(code), now, expiresAt);
-
-    mkdirSync(dirname(this.enrollmentFilePath), { recursive: true, mode: 0o700 });
-    const fileBody = [
-      "AirMesh Server First-Run Administrator Enrollment",
-      "=================================================",
-      "This single-use local enrollment code authorizes initial administrator setup",
-      "from the AirMesh Desktop Dashboard or local bitvoid-admin CLI.",
-      "This file is deleted automatically once setup completes.",
-      "",
-      `ENROLLMENT_CODE=${code}`,
-      `EXPIRES_AT=${expiresAt}`,
-      ""
-    ].join("\n");
-
-    const enrollmentFileMode = this.config.enrollmentFileMode ?? 0o600;
-    writeFileSync(this.enrollmentFilePath, fileBody, { encoding: "utf8", mode: enrollmentFileMode });
-    if (process.platform !== "win32") {
-      try {
-        chmodSync(this.enrollmentFilePath, enrollmentFileMode);
-      } catch {
-        // best effort
-      }
-    }
-
-    return {
-      initialized: false,
-      enrollmentRequired: true,
-      enrollmentFilePath: this.enrollmentFilePath,
-      expiresAt
-    };
-  }
-
-  _cleanupEnrollmentFile() {
-    if (existsSync(this.enrollmentFilePath)) {
-      try {
-        rmSync(this.enrollmentFilePath, { force: true });
-      } catch {
-        // ignore
-      }
-    }
-  }
-
-  async completeFirstRunSetup({ enrollmentCode, username, password, clientInfo = "local-ipc" }) {
-    if (this.hasAdministrators()) {
-      throw new Error("Server administrator setup has already been completed.");
-    }
-    if (typeof enrollmentCode !== "string" || enrollmentCode.trim().length < 16) {
-      throw new Error("A valid first-run enrollment code is required.");
-    }
-    if (!isValidUsername(username)) {
-      throw new Error("Administrator username must be 2-24 characters (letters, numbers, dot, underscore, hyphen).");
-    }
-    if (typeof password !== "string" || password.length < ADMIN_MIN_PASSWORD_LEN || password.length > 128) {
-      throw new Error(`Administrator password must be between ${ADMIN_MIN_PASSWORD_LEN} and 128 characters.`);
-    }
-
-    const codeHash = sha256Hex(enrollmentCode.trim().toUpperCase());
-    const now = nowIso();
-    const tokenRow = this.db
-      .prepare(
-        "SELECT id, expires_at, used_at FROM admin_enrollment_tokens WHERE token_hash = ?"
-      )
-      .get(codeHash);
-
-    if (!tokenRow || tokenRow.used_at || Date.parse(tokenRow.expires_at) <= Date.now()) {
-      if (this.auditService) {
-        this.auditService.record({
-          actorType: "admin",
-          actorId: null,
-          action: "admin.setup",
-          outcome: "failure",
-          details: { reason: "invalid_or_expired_enrollment_code" }
-        });
-      }
-      throw new Error("First-run enrollment code is invalid or expired.");
+      return { created: false };
     }
 
     const adminId = generateOpaqueId("adm");
-    const normalized = normalizeUsername(username);
-    const passwordHash = await this.passwordHasher.hash(password);
+    const passwordHash = await this.passwordHasher.hash(DEFAULT_ADMIN_PASSWORD);
+    const now = nowIso();
 
+    this.db
+      .prepare(
+        `INSERT INTO admin_accounts (
+          id, username, password_hash, role, status, created_at, updated_at, last_login_at, must_change_password
+        ) VALUES (?, ?, ?, 'owner', 'active', ?, ?, ?, 1)`
+      )
+      .run(adminId, DEFAULT_ADMIN_USERNAME, passwordHash, now, now, now);
+
+    if (this.auditService) {
+      this.auditService.record({
+        actorType: "system",
+        actorId: null,
+        action: "admin.default_created",
+        targetType: "admin_account",
+        targetId: adminId,
+        outcome: "success",
+        details: { username: DEFAULT_ADMIN_USERNAME, passwordChangeRequired: true }
+      });
+    }
+
+    return { created: true, adminId };
+  }
+
+  mustChangePassword(adminId) {
+    const row = this.db
+      .prepare("SELECT must_change_password FROM admin_accounts WHERE id = ?")
+      .get(adminId);
+    return Boolean(row?.must_change_password);
+  }
+
+  /**
+   * Change the signed-in administrator's password (username is fixed).
+   * Revokes all other sessions for this administrator; the current session stays signed in.
+   */
+  async changePassword({ adminId, sessionId, currentPassword, newPassword }) {
+    if (typeof currentPassword !== "string" || currentPassword.length === 0) {
+      throw new Error("Enter your current password.");
+    }
+    if (typeof newPassword !== "string" || newPassword.length < ADMIN_MIN_PASSWORD_LEN || newPassword.length > 128) {
+      throw new Error(`Administrator password must be between ${ADMIN_MIN_PASSWORD_LEN} and 128 characters.`);
+    }
+    if (newPassword === DEFAULT_ADMIN_PASSWORD) {
+      throw new Error("Choose a password different from the default.");
+    }
+
+    const row = this.db.prepare("SELECT * FROM admin_accounts WHERE id = ?").get(adminId);
+    if (!row || row.status !== "active") {
+      throw new Error("Administrator account is not available.");
+    }
+
+    const check = await this.passwordHasher.verify(currentPassword, row.password_hash);
+    if (!check.valid) {
+      throw new Error("Current password is incorrect.");
+    }
+    if (newPassword === currentPassword) {
+      throw new Error("Choose a password different from the current one.");
+    }
+
+    const newHash = await this.passwordHasher.hash(newPassword);
+    const now = nowIso();
     const tx = this.db.transaction(() => {
       this.db
-        .prepare("UPDATE admin_enrollment_tokens SET used_at = ? WHERE id = ?")
-        .run(now, tokenRow.id);
+        .prepare("UPDATE admin_accounts SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?")
+        .run(newHash, now, adminId);
       this.db
-        .prepare(
-          `INSERT INTO admin_accounts (
-            id, username, password_hash, role, status, created_at, updated_at, last_login_at
-          ) VALUES (?, ?, ?, 'owner', 'active', ?, ?, ?)`
-        )
-        .run(adminId, normalized, passwordHash, now, now, now);
+        .prepare("UPDATE admin_sessions SET revoked_at = COALESCE(revoked_at, ?) WHERE admin_id = ? AND id != ?")
+        .run(now, adminId, sessionId);
     });
     tx();
-
-    this._cleanupEnrollmentFile();
-
-    const session = this._createAdminSession({
-      adminId,
-      username: normalized,
-      role: "owner",
-      clientInfo
-    });
 
     if (this.auditService) {
       this.auditService.record({
         actorType: "admin",
         actorId: adminId,
-        action: "admin.setup",
+        action: "admin.password.change",
         targetType: "admin_account",
         targetId: adminId,
-        outcome: "success",
-        details: { username: normalized, role: "owner" }
+        outcome: "success"
       });
     }
 
-    return {
-      admin: { id: adminId, username: normalized, role: "owner" },
-      token: session.token,
-      sessionId: session.sessionId,
-      expiresAt: session.expiresAt
-    };
-  }
-
-  _createAdminSession({ adminId, username, role, clientInfo = "local-ipc" }) {
-    const sid = randomUUID();
-    const signed = this.tokenManager.signAdminToken({
-      adminId,
-      username,
-      role,
-      sessionId: sid,
-      ttl: "8h"
-    });
-    const now = nowIso();
-    this.db
-      .prepare(
-        `INSERT INTO admin_sessions (
-          id, admin_id, token_hash, client_info, created_at, expires_at, last_used_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        sid,
-        adminId,
-        sha256Hex(signed.token),
-        clientInfo ? String(clientInfo).slice(0, 120) : "local-ipc",
-        now,
-        signed.expiresAt,
-        now
-      );
-
-    return { sessionId: sid, token: signed.token, expiresAt: signed.expiresAt };
+    return { changed: true };
   }
 
   async login({ username, password, clientInfo = "local-ipc" }) {
     if (!this.hasAdministrators()) {
-      throw new Error("No administrator account exists yet. Complete first-run setup first.");
+      throw new Error("No administrator account exists yet.");
     }
     if (!isValidUsername(username) || typeof password !== "string" || password.length === 0) {
       throw new Error("Enter a valid administrator username and password.");
@@ -288,11 +201,45 @@ export class AdminAuthService {
     }
 
     return {
-      admin: { id: row.id, username: row.username, role: row.role },
+      admin: {
+        id: row.id,
+        username: row.username,
+        role: row.role,
+        passwordChangeRequired: Boolean(row.must_change_password)
+      },
       token: session.token,
       sessionId: session.sessionId,
       expiresAt: session.expiresAt
     };
+  }
+
+  _createAdminSession({ adminId, username, role, clientInfo = "local-ipc" }) {
+    const sid = randomUUID();
+    const signed = this.tokenManager.signAdminToken({
+      adminId,
+      username,
+      role,
+      sessionId: sid,
+      ttl: "8h"
+    });
+    const now = nowIso();
+    this.db
+      .prepare(
+        `INSERT INTO admin_sessions (
+          id, admin_id, token_hash, client_info, created_at, expires_at, last_used_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        sid,
+        adminId,
+        sha256Hex(signed.token),
+        clientInfo ? String(clientInfo).slice(0, 120) : "local-ipc",
+        now,
+        signed.expiresAt,
+        now
+      );
+
+    return { sessionId: sid, token: signed.token, expiresAt: signed.expiresAt };
   }
 
   verifyAdminToken(token) {
