@@ -34,6 +34,8 @@ jobs:
         working-directory: node-src
         run: |
           # Node.js ships its own Android cross-compile helper.
+          # Host tools (run during the build) must use the CI machine's compiler, not the NDK's.
+          export CC_host=gcc CXX_host=g++ LINK_host=g++ AR_host=ar
           ./android-configure "$ANDROID_NDK_HOME" 24 arm64
 
       - name: Build
