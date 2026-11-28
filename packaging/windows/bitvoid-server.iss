@@ -13,6 +13,8 @@ AppName=AirMesh Server
 AppVersion={#MyAppVersion}
 AppPublisher=AirMesh
 DefaultDirName={autopf}\BitVoid Server
+SetupIconFile=..\..\desktop\resources\airmesh.ico
+UninstallDisplayIcon={app}\desktop\bitvoid-server-desktop.exe
 DefaultGroupName=AirMesh Server
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
@@ -42,7 +44,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut for AirMesh Server 
 Name: "installservice"; Description: "Install and start AirMesh Server background Windows Service"; GroupDescription: "Background service:"; Flags: checkedonce
 
 [Run]
-Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Description: "Launch AirMesh Server Dashboard"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Description: "Launch AirMesh Server Dashboard"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\packaging\windows\install-service.ps1"" -Action uninstall -InstallDir ""{app}"""; Flags: runhidden waituntilterminated
