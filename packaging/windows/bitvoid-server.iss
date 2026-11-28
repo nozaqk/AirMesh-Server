@@ -4,7 +4,7 @@
 ; Upgrades and uninstalls NEVER delete %ProgramData%\BitVoidServer user data automatically.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.2.0"
 #endif
 
 [Setup]
@@ -41,7 +41,7 @@ Name: "{autodesktop}\AirMesh Server"; Filename: "{app}\desktop\bitvoid-server-de
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut for AirMesh Server"; GroupDescription: "Additional shortcuts:"
-Name: "installservice"; Description: "Install and start AirMesh Server background Windows Service"; GroupDescription: "Background service:"; Flags: checkedonce
+Name: "installservice"; Description: "Install and start AirMesh Server background Windows Service"; GroupDescription: "Background service:"
 
 [Run]
 Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Description: "Launch AirMesh Server"; Flags: nowait postinstall skipifsilent shellexec

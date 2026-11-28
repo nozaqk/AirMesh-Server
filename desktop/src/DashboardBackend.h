@@ -16,6 +16,7 @@ class DashboardBackend : public QObject {
     Q_OBJECT
 
     Q_PROPERTY(bool serviceReachable READ serviceReachable NOTIFY stateChanged)
+    Q_PROPERTY(bool serviceBusy READ serviceBusy NOTIFY stateChanged)
     Q_PROPERTY(QString osServiceStatus READ osServiceStatus NOTIFY stateChanged)
     Q_PROPERTY(bool initialized READ initialized NOTIFY stateChanged)
     Q_PROPERTY(bool authenticated READ authenticated NOTIFY stateChanged)
@@ -43,6 +44,7 @@ public:
     explicit DashboardBackend(QObject *parent = nullptr);
 
     bool serviceReachable() const { return m_serviceReachable; }
+    bool serviceBusy() const { return m_serviceBusy; }
     QString osServiceStatus() const { return m_osServiceStatus; }
     bool initialized() const { return m_initialized; }
     bool authenticated() const { return m_authenticated; }
@@ -107,12 +109,17 @@ signals:
 private:
     void setError(const QString &message);
     void setNotice(const QString &message);
+    void beginStartupPolling();
+    void pollStartupReadiness();
 
     IpcClient m_ipc;
     ServiceController m_service;
     QTimer m_pollTimer;
+    QTimer m_startupTimer;
 
     bool m_serviceReachable = false;
+    bool m_serviceBusy = false;
+    int m_startupAttemptsRemaining = 0;
     QString m_osServiceStatus = QStringLiteral("unknown");
     bool m_initialized = false;
     bool m_authenticated = false;

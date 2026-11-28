@@ -159,19 +159,19 @@ test("UpdateService compares semver and validates artifact SHA-256 digests", () 
     assert.equal(compareSemver("1.1.0", "1.1.0"), 0);
     assert.equal(compareSemver("1.0.9", "1.1.0"), -1);
 
-    const artifactPath = join(dir, "bitvoid-server-1.2.0.deb");
+    const artifactPath = join(dir, "bitvoid-server-1.3.0.deb");
     writeFileSync(artifactPath, "signed-release-binary-bytes");
     const expectedHash = sha256Hex(Buffer.from("signed-release-binary-bytes"));
 
     const upd = new UpdateService({ db });
     const status = upd.loadReleaseManifest({
-      version: "1.2.0",
+      version: "1.3.0",
       releaseNotes: "Security improvements",
       publishedAt: "2026-12-01T00:00:00Z",
-      artifacts: [{ filename: "bitvoid-server-1.2.0.deb", platform: "linux-x64", sha256: expectedHash, sizeBytes: 27 }]
+      artifacts: [{ filename: "bitvoid-server-1.3.0.deb", platform: "linux-x64", sha256: expectedHash, sizeBytes: 27 }]
     });
     assert.equal(status.updateAvailable, true);
-    assert.equal(status.availableVersion, "1.2.0");
+    assert.equal(status.availableVersion, "1.3.0");
 
     const ok = upd.verifyArtifactFile(artifactPath, expectedHash);
     assert.equal(ok.ok, true);

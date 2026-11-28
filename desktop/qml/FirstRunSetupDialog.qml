@@ -67,11 +67,13 @@ Rectangle {
                     RowLayout {
                         spacing: 8
                         Button {
-                            text: "Start Service"
+                            text: backend.serviceBusy ? "Starting..." : "Start Service"
+                            enabled: !backend.serviceBusy
                             onClicked: backend.startBackgroundService()
                         }
                         Button {
                             text: "Retry IPC"
+                            enabled: !backend.serviceBusy
                             onClicked: backend.checkServerStatus()
                         }
                         Button {
@@ -157,6 +159,15 @@ Rectangle {
                         Layout.fillWidth: true
                         onClicked: backend.loginAdmin(loginUserField.text, loginPassField.text)
                     }
+                }
+
+                Text {
+                    visible: backend.lastNotice.length > 0 && backend.lastError.length === 0
+                    text: backend.lastNotice
+                    color: "#3fb950"
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    Layout.fillWidth: true
                 }
 
                 Text {

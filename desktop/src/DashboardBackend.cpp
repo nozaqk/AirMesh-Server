@@ -8,15 +8,23 @@ DashboardBackend::DashboardBackend(QObject *parent)
     , m_ipc(this)
     , m_service(this)
     , m_pollTimer(this)
+    , m_startupTimer(this)
 {
     m_pollTimer.setInterval(5000);
     connect(&m_pollTimer, &QTimer::timeout, this, [this]() {
+        if (m_serviceBusy) {
+            return;
+        }
         if (m_authenticated) {
             refreshAll();
         } else {
             checkServerStatus();
         }
     });
+
+    m_startupTimer.setInterval(750);
+    connect(&m_startupTimer, &QTimer::timeout, this, &DashboardBackend::pollStartupReadiness);
+
     m_pollTimer.start();
     checkServerStatus();
 }
@@ -37,6 +45,49 @@ void DashboardBackend::setNotice(const QString &message) {
     emit noticeChanged();
 }
 
+void DashboardBackend::beginStartupPolling() {
+    m_serviceBusy = true;
+    m_startupAttemptsRemaining = 20; // up to ~15 seconds for Node/SQLite/Argon2id cold start
+    setError(QString());
+    setNotice(QStringLiteral("Starting AirMesh Server background service... waiting for local IPC."));
+    emit stateChanged();
+    m_startupTimer.start();
+}
+
+void DashboardBackend::pollStartupReadiness() {
+    m_osServiceStatus = m_service.queryServiceStatus();
+    m_ipc.sendRequest(QStringLiteral("admin.status"), QJsonObject(),
+        [this](bool ok, const QJsonObject &res, const QString &err) {
+            if (ok) {
+                m_startupTimer.stop();
+                m_serviceBusy = false;
+                m_startupAttemptsRemaining = 0;
+                m_serviceReachable = true;
+                m_initialized = res.value(QStringLiteral("initialized")).toBool(false);
+                setError(QString());
+                setNotice(QStringLiteral("AirMesh Server is online and ready."));
+                emit stateChanged();
+                if (m_authenticated) {
+                    refreshAll();
+                }
+                return;
+            }
+
+            m_startupAttemptsRemaining--;
+            if (m_startupAttemptsRemaining <= 0) {
+                m_startupTimer.stop();
+                m_serviceBusy = false;
+                m_serviceReachable = false;
+                m_osServiceStatus = m_service.queryServiceStatus();
+                m_offlineDiskLogs = m_service.readOfflineDiskLogs(120);
+                setNotice(QString());
+                setError(err);
+                emit dataChanged();
+            }
+            emit stateChanged();
+        }, 2500);
+}
+
 void DashboardBackend::checkServerStatus() {
     m_osServiceStatus = m_service.queryServiceStatus();
     m_ipc.sendRequest(QStringLiteral("admin.status"), QJsonObject(),
@@ -44,16 +95,17 @@ void DashboardBackend::checkServerStatus() {
             m_serviceReachable = ok;
             if (ok) {
                 m_initialized = res.value(QStringLiteral("initialized")).toBool(false);
-                if (!m_lastError.isEmpty() && m_lastError.contains(QStringLiteral("Local IPC"))) {
+                if (!m_lastError.isEmpty() &&
+                    (m_lastError.contains(QStringLiteral("IPC")) || m_lastError.contains(QStringLiteral("reachable")))) {
                     setError(QString());
                 }
-            } else {
-                m_offlineDiskLogs = m_service.readOfflineDiskLogs(80);
+            } else if (!m_serviceBusy) {
+                m_offlineDiskLogs = m_service.readOfflineDiskLogs(120);
                 setError(err);
                 emit dataChanged();
             }
             emit stateChanged();
-        });
+        }, 4000);
 }
 
 void DashboardBackend::changeAdminPassword(const QString &currentPassword, const QString &newPassword) {
@@ -80,7 +132,7 @@ void DashboardBackend::loginAdmin(const QString &username, const QString &passwo
     QJsonObject params;
     params.insert(QStringLiteral("username"), username.trimmed());
     params.insert(QStringLiteral("password"), password);
-    params.insert(QStringLiteral("clientInfo"), QStringLiteral("bitvoid-desktop-qt6"));
+    params.insert(QStringLiteral("clientInfo"), QStringLiteral("airmesh-desktop-qt6"));
 
     m_ipc.sendRequest(QStringLiteral("admin.login"), params,
         [this](bool ok, const QJsonObject &res, const QString &err) {
@@ -378,21 +430,30 @@ void DashboardBackend::runDatabaseIntegrityCheck() {
 }
 
 void DashboardBackend::startBackgroundService() {
+    if (m_serviceBusy) return;
     QString out;
     if (m_service.startService(&out)) {
-        setNotice(QStringLiteral("Background Server service start requested."));
+        beginStartupPolling();
     } else {
-        setError(QStringLiteral("Could not start OS service (%1). Check OS privileges or run manually.").arg(out));
+        m_osServiceStatus = m_service.queryServiceStatus();
+        m_offlineDiskLogs = m_service.readOfflineDiskLogs(120);
+        setNotice(QString());
+        setError(QStringLiteral("Could not start OS service (%1). Inspect offline logs below.").arg(out));
+        emit stateChanged();
+        emit dataChanged();
     }
-    checkServerStatus();
 }
 
 void DashboardBackend::stopBackgroundService() {
+    m_startupTimer.stop();
+    m_serviceBusy = false;
+    m_startupAttemptsRemaining = 0;
+
     if (m_authenticated && m_serviceReachable) {
         m_ipc.sendRequest(QStringLiteral("service.shutdown"), QJsonObject(), [this](bool ok, const QJsonObject &, const QString &err) {
             if (ok) setNotice(QStringLiteral("Graceful Server shutdown initiated."));
             else setError(err);
-            QTimer::singleShot(500, this, &DashboardBackend::checkServerStatus);
+            QTimer::singleShot(800, this, &DashboardBackend::checkServerStatus);
         });
         return;
     }
@@ -406,13 +467,14 @@ void DashboardBackend::stopBackgroundService() {
 }
 
 void DashboardBackend::restartBackgroundService() {
+    if (m_serviceBusy) return;
     QString out;
     if (m_service.restartService(&out)) {
-        setNotice(QStringLiteral("Background Server service restart requested."));
+        beginStartupPolling();
     } else {
         setError(QStringLiteral("Could not restart OS service: %1").arg(out));
+        QTimer::singleShot(1000, this, &DashboardBackend::checkServerStatus);
     }
-    QTimer::singleShot(1000, this, &DashboardBackend::checkServerStatus);
 }
 
 void DashboardBackend::loadOfflineDiagnostics() {

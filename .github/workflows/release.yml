@@ -1,4 +1,4 @@
-name: Release — Cross-Platform BitVoid Server
+name: Release — Cross-Platform AirMesh Server
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Semantic version without leading v (e.g. 1.1.0)"
+        description: "Semantic version without leading v (e.g. 1.2.0)"
         required: true
         type: string
       publish:
@@ -95,27 +95,29 @@ jobs:
           cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
           cmake --build desktop/build --config Release
 
-      - name: Stage Linux distribution with pinned Node runtime
+      - name: Stage Linux distribution with pinned Node & Qt 6 runtime
         run: |
           mkdir -p dist/stage-linux/server dist/stage-linux/desktop dist/stage-linux/runtime/bin
           cp -a package.json package-lock.json src bin node_modules dist/stage-linux/server/
-          cp desktop/build/bitvoid-server-desktop dist/stage-linux/desktop/
+          chmod +x packaging/linux/stage-qt-runtime.sh
+          ./packaging/linux/stage-qt-runtime.sh desktop/build/bitvoid-server-desktop dist/stage-linux/desktop
           cp "$(which node)" dist/stage-linux/runtime/bin/node
 
       - name: Build DEB package
         run: |
           chmod +x packaging/linux/build-deb.sh
-          ./packaging/linux/build-deb.sh "${{ needs.verify.outputs.version }}" dist/stage-linux dist amd64
+          DEB_ARCH=amd64 ./packaging/linux/build-deb.sh "${{ needs.verify.outputs.version }}" dist/stage-linux dist
 
       - name: Build RPM package
         run: |
           mkdir -p ~/rpmbuild/{SOURCES,SPECS,RPMS}
           cp -a dist/stage-linux ~/rpmbuild/SOURCES/stage-linux
           cp packaging/linux/bitvoid-server.service ~/rpmbuild/SOURCES/
-          rpmbuild -bb packaging/linux/bitvoid-server.spec --define "version ${{ needs.verify.outputs.version }}"
-          cp ~/rpmbuild/RPMS/*/*.rpm dist/
+          cp packaging/icons/app-icon.png ~/rpmbuild/SOURCES/
+          rpmbuild -bb packaging/linux/bitvoid-server.spec --define "pkg_version ${{ needs.verify.outputs.version }}"
+          cp ~/rpmbuild/RPMS/*/*.rpm "dist/AirMesh-Server-${{ needs.verify.outputs.version }}-linux-x86_64.rpm"
 
-      - name: Build AppImage (best-effort if appimagetool available)
+      - name: Build AppImage
         run: |
           curl -fsSL -o appimagetool https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool packaging/linux/build-appimage.sh
@@ -125,9 +127,9 @@ jobs:
         with:
           name: artifacts-linux
           path: |
-            dist/*.deb
-            dist/*.rpm
-            dist/*.AppImage
+            dist/AirMesh-Server-*.deb
+            dist/AirMesh-Server-*.rpm
+            dist/AirMesh-Server-*.AppImage
 
   build-windows:
     name: Package Windows (.exe Installer)
@@ -155,7 +157,7 @@ jobs:
           cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
           cmake --build desktop/build --config Release
 
-      - name: Stage Windows distribution with pinned Node.js runtime & windeployqt
+      - name: Stage Windows distribution with pinned Node.js runtime, VC++ CRT & windeployqt
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist\stage-windows\server, dist\stage-windows\desktop, dist\stage-windows\runtime, dist\stage-windows\packaging\windows | Out-Null
@@ -175,6 +177,10 @@ jobs:
           if ($actual -ne $expected) { throw "WinSW SHA-256 verification failed." }
           Copy-Item packaging\windows\BitVoidServer.xml dist\stage-windows\BitVoidServer.xml
           windeployqt --qmldir desktop\qml dist\stage-windows\desktop\bitvoid-server-desktop.exe
+          $vcRedistDirs = Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
+          if ($vcRedistDirs -and $vcRedistDirs.Count -gt 0) {
+            Copy-Item -Path (Join-Path $vcRedistDirs[0].FullName "*.dll") -Destination dist\stage-windows\desktop\ -Force
+          }
 
       - name: Build Inno Setup Installer EXE
         shell: pwsh
@@ -228,17 +234,27 @@ jobs:
       - name: Stage macOS app bundle with pinned Node runtime & macdeployqt
         run: |
           mkdir -p dist/stage-macos
-          cp -a desktop/build/bitvoid-server-desktop.app "dist/stage-macos/BitVoid Server.app"
-          RESOURCES="dist/stage-macos/BitVoid Server.app/Contents/Resources"
+          cp -a desktop/build/bitvoid-server-desktop.app "dist/stage-macos/AirMesh Server.app"
+          RESOURCES="dist/stage-macos/AirMesh Server.app/Contents/Resources"
           mkdir -p "$RESOURCES/server" "$RESOURCES/runtime/bin"
           cp -a package.json package-lock.json src bin node_modules "$RESOURCES/server/"
           cp "$(which node)" "$RESOURCES/runtime/bin/node"
           cp packaging/macos/com.bitvoid.server.plist "$RESOURCES/com.bitvoid.server.plist"
           cp packaging/macos/start-server.sh "$RESOURCES/start-server.sh"
           chmod 0755 "$RESOURCES/start-server.sh"
-          macdeployqt "dist/stage-macos/BitVoid Server.app" -qmldir=desktop/qml
+          ICONSET_DIR="$(mktemp -d)/AirMesh.iconset"
+          mkdir -p "$ICONSET_DIR"
+          for sz in 16 32 128 256 512; do
+            sips -z "$sz" "$sz" packaging/icons/app-icon.png --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
+            sz2=$((sz * 2))
+            sips -z "$sz2" "$sz2" packaging/icons/app-icon.png --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES/AirMesh.icns"
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "dist/stage-macos/AirMesh Server.app/Contents/Info.plist" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AirMesh.icns" "dist/stage-macos/AirMesh Server.app/Contents/Info.plist"
+          macdeployqt "dist/stage-macos/AirMesh Server.app" -qmldir=desktop/qml
           chmod +x packaging/macos/build-dmg.sh
-          ./packaging/macos/build-dmg.sh "${{ needs.verify.outputs.version }}" "dist/stage-macos/BitVoid Server.app" dist
+          ./packaging/macos/build-dmg.sh "${{ needs.verify.outputs.version }}" "dist/stage-macos/AirMesh Server.app" dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -246,7 +262,7 @@ jobs:
           path: dist/AirMesh-Server-*.dmg
 
   publish-release:
-    name: Verify Artifacts & Publish Immutable Release
+    name: Verify Artifacts & Publish Latest Release
     needs: [verify, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
@@ -266,13 +282,44 @@ jobs:
           node scripts/generate-checksums.js release-artifacts "${{ needs.verify.outputs.version }}"
           cat release-artifacts/SHA256SUMS.txt
 
-      # IMPORTANT: Never delete older GitHub Releases! Each versioned release is immutable and retained.
-      - name: Publish GitHub Release ${{ needs.verify.outputs.tag }}
+      - name: Publish Single Latest GitHub Release ${{ needs.verify.outputs.tag }}
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ needs.verify.outputs.tag }}" release-artifacts/* \
+          TAG="${{ needs.verify.outputs.tag }}"
+          VER="${{ needs.verify.outputs.version }}"
+
+          # Remove any prior GitHub Releases so this unified Mac/Windows/Linux build is the sole Latest release.
+          EXISTING_RELEASES="$(gh release list --limit 100 --json tagName --jq '.[].tagName' || true)"
+          if [ -n "$EXISTING_RELEASES" ]; then
+            while IFS= read -r old_tag; do
+              [ -z "$old_tag" ] && continue
+              gh release delete "$old_tag" --yes --cleanup-tag || gh release delete "$old_tag" --yes || true
+            done <<< "$EXISTING_RELEASES"
+          fi
+
+          cat > release-notes.md <<NOTES
+          ## AirMesh Server v${VER} — Unified Windows, macOS & Linux Release
+
+          ### Platform Downloads
+          | Platform | Package | Description |
+          | --- | --- | --- |
+          | **Windows (x64)** | \`AirMesh-Server-${VER}-windows-x64-setup.exe\` | Native Windows Setup installer bundling Node.js ${NODE_VERSION}, Windows Service wrapper, VC++ runtime, and native Qt 6 Desktop app |
+          | **macOS (Universal)** | \`AirMesh-Server-${VER}-macos.dmg\` | Native macOS disk image (\`AirMesh Server.app\`) bundling Node.js ${NODE_VERSION}, LaunchAgent helpers, and Qt 6 Desktop app |
+          | **Linux (Debian / Ubuntu)** | \`AirMesh-Server-${VER}-linux-amd64.deb\` | Native \`.deb\` package with \`systemd\` service and self-contained Qt 6 Desktop app |
+          | **Linux (RHEL / Fedora / openSUSE)** | \`AirMesh-Server-${VER}-linux-x86_64.rpm\` | Native \`.rpm\` package with \`systemd\` service and self-contained Qt 6 Desktop app |
+          | **Linux (Portable AppImage)** | \`AirMesh-Server-${VER}-linux-x86_64.AppImage\` | Zero-install portable x86_64 AppImage with bundled server + Qt 6 Desktop runtime |
+
+          ### What's Fixed & Improved in v${VER}
+          - **Service Startup & Resilience**: Automatic port fallback when TCP \`8787\` is reserved or occupied (\`EACCES\` / \`EADDRINUSE\`), async mDNS (\`UDP 5353\`) error isolation, BOM-safe \`server.env\` decoding & self-healing validation, LF/CRLF-safe SQLite migration checksums, and persistent WinSW multi-stage failure recovery.
+          - **Pre-IPC Bootstrap Diagnostics**: Early startup/crash events are persisted directly to \`bitvoid-server.log\`, and the Desktop app surfaces offline logs across \`bitvoid-server.log\`, Windows \`service-logs\\BitVoidServer.{err,out,wrapper}.log\`, macOS \`/tmp/bitvoid-server.*.log\`, and Linux \`systemd\` journal.
+          - **Clear Local IPC & Service Lifecycle UX**: Replaced cryptic Qt \`QLocalSocket::connectToServer: Invalid name\` errors with clear service status guidance, added asynchronous startup readiness polling on **Start Service**, and added self-healing service installation fallbacks across Windows, macOS, and Linux.
+          - **Cross-Platform Packaging**: Bundled Qt 6 shared libraries/plugins/QML for Linux \`.deb\`/\`.rpm\`/\`.AppImage\`, aligned macOS \`AirMesh Server.app\` bundle & code signing, and included SHA-256 verification (\`SHA256SUMS.txt\` & \`release-manifest.json\`).
+          NOTES
+
+          gh release create "$TAG" release-artifacts/* \
             --target "$GITHUB_SHA" \
-            --title "AirMesh Server ${{ needs.verify.outputs.tag }}" \
-            --generate-notes
+            --title "AirMesh Server ${TAG}" \
+            --notes-file release-notes.md \
+            --latest

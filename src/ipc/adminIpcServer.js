@@ -247,7 +247,7 @@ export class AdminIpcServer {
             deploymentMode: config.deploymentMode,
             networkMode: config.networkMode,
             host: config.host,
-            port: config.port,
+            port: this.ctx.activePort ?? config.port,
             tlsEnabled: tlsContext.enabled,
             tlsWarning: tlsContext.warning
           },
@@ -341,7 +341,7 @@ export class AdminIpcServer {
       // Network, Hotspot & VPN Management
       case "network.overview": {
         const interfaces = inspectNetworkInterfaces({
-          port: config.port,
+          port: this.ctx.activePort ?? config.port,
           tlsEnabled: tlsContext.enabled,
           hostBind: config.host
         });
@@ -477,7 +477,7 @@ export class AdminIpcServer {
           serverId,
           displayName: config.displayName,
           host: config.host,
-          port: config.port,
+          port: this.ctx.activePort ?? config.port,
           deploymentMode: config.deploymentMode,
           networkMode: config.networkMode,
           mdnsEnabled: config.mdnsEnabled,

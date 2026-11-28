@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QStyle>
 #include <QSystemTrayIcon>
 #include <QWindow>
 
@@ -13,7 +14,12 @@ int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("AirMesh"));
     app.setApplicationName(QStringLiteral("AirMesh Server"));
-    app.setApplicationVersion(QStringLiteral("1.1.0"));
+    app.setApplicationVersion(QStringLiteral("1.2.0"));
+
+    const QIcon bundledIcon(QStringLiteral(":/icons/app-icon.png"));
+    if (!bundledIcon.isNull()) {
+        app.setWindowIcon(bundledIcon);
+    }
 
     // Closing the dashboard window must NOT stop the background AirMesh Server service.
     app.setQuitOnLastWindowClosed(true);
@@ -38,6 +44,13 @@ int main(int argc, char *argv[]) {
     if (QSystemTrayIcon::isSystemTrayAvailable() && !engine.rootObjects().isEmpty()) {
         auto *mainWindow = qobject_cast<QWindow *>(engine.rootObjects().first());
         auto *tray = new QSystemTrayIcon(&app);
+        QIcon trayIcon = app.windowIcon();
+        if (trayIcon.isNull() && app.style()) {
+            trayIcon = app.style()->standardIcon(QStyle::SP_ComputerIcon);
+        }
+        if (!trayIcon.isNull()) {
+            tray->setIcon(trayIcon);
+        }
         tray->setToolTip(QStringLiteral("AirMesh Server (Background Service Independent)"));
         auto *menu = new QMenu();
         menu->addAction(QStringLiteral("Show AirMesh Server"), [mainWindow]() {

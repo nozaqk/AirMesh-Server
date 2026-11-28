@@ -8,11 +8,11 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Applications/BitVoid Server.app/Contents/Resources/start-server.sh</string>
+        <string>/Applications/AirMesh Server.app/Contents/Resources/start-server.sh</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Applications/BitVoid Server.app/Contents/Resources/server</string>
+    <string>/Applications/AirMesh Server.app/Contents/Resources/server</string>
 
     <key>ProcessType</key>
     <string>Background</string>

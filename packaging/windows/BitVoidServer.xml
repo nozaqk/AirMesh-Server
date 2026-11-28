@@ -9,6 +9,8 @@
   <workingdirectory>%BASE%\server</workingdirectory>
   <startmode>Automatic</startmode>
   <onfailure action="restart" delay="5 sec" />
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
   <resetfailure>1 hour</resetfailure>
   <stoptimeout>30 sec</stoptimeout>
   <logpath>%ProgramData%\BitVoidServer\service-logs</logpath>

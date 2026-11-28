@@ -32,6 +32,7 @@ public:
 
 private:
     QString m_ipcPath;
+    bool m_hasCustomPath = false;
     QString m_authToken;
     quint64 m_nextId = 1;
 };
