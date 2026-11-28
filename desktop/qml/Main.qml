@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 820
     minimumWidth: 960
     minimumHeight: 640
-    title: "AirMesh Server — Desktop Administration Dashboard"
+    title: "AirMesh Server"
     color: "#0d1117"
 
     property int currentTab: 0
