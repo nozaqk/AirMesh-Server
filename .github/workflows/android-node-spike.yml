@@ -34,7 +34,7 @@ jobs:
         working-directory: node-src
         run: |
           # Node.js ships its own Android cross-compile helper.
-          ./android-configure "$ANDROID_NDK_HOME" 24 arm64 --without-intl --without-npm --without-corepack
+          ./android-configure "$ANDROID_NDK_HOME" 24 arm64
 
       - name: Build
         working-directory: node-src
