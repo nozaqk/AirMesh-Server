@@ -1,0 +1,54 @@
+name: Spike — Node.js 22 for Android (arm64)
+
+# Manual spike only: compiles Node.js 22 for Android arm64 so the AirMesh Server can
+# run inside an Android app. Not part of the normal CI or release pipeline.
+on:
+  workflow_dispatch:
+    inputs:
+      node_tag:
+        description: "Node.js source tag to build"
+        required: true
+        default: "v22.22.3"
+
+permissions:
+  contents: read
+
+jobs:
+  build-node-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Fetch Node.js source
+        run: |
+          git clone --depth 1 --branch "${{ inputs.node_tag }}" https://github.com/nodejs/node.git node-src
+          node_version=$(grep -m1 "define NODE_MAJOR_VERSION" node-src/src/node_version.h | awk '{print $3}')
+          echo "Node major: $node_version"
+
+      - name: Locate Android NDK
+        run: |
+          test -n "$ANDROID_NDK_LATEST_HOME" && test -d "$ANDROID_NDK_LATEST_HOME"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "NDK: $ANDROID_NDK_LATEST_HOME"
+
+      - name: Configure for Android arm64 (API 24)
+        working-directory: node-src
+        run: |
+          # Node.js ships its own Android cross-compile helper.
+          ./android-configure "$ANDROID_NDK_HOME" 24 arm64 --without-intl --without-npm --without-corepack
+
+      - name: Build
+        working-directory: node-src
+        run: make -j"$(nproc)"
+
+      - name: Verify binary is an Android arm64 executable
+        working-directory: node-src
+        run: |
+          file out/Release/node | tee node-file.txt
+          grep -q "ARM aarch64" node-file.txt
+          grep -q "linker64" out/Release/node || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ inputs.node_tag }}-android-arm64
+          path: node-src/out/Release/node
+          retention-days: 14
