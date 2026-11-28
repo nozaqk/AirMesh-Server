@@ -129,5 +129,12 @@ void IpcClient::sendRequest(const QString &method,
     });
 
     timer->start(timeoutMs);
-    socket->connectToServer(m_ipcPath);
+    // QLocalSocket expects the bare pipe name on Windows ("bitvoid-server-admin"), not the full
+    // "\\\\.\\pipe\\..." path that the Node server listens on. Passing the full path fails with "Invalid name".
+    QString serverName = m_ipcPath;
+    const QString pipePrefix = QStringLiteral("\\\\.\\pipe\\");
+    if (serverName.startsWith(pipePrefix, Qt::CaseInsensitive)) {
+        serverName = serverName.mid(pipePrefix.size());
+    }
+    socket->connectToServer(serverName);
 }
