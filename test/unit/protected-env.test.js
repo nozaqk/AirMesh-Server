@@ -76,7 +76,7 @@ test("loadProtectedEnv decodes UTF-8 BOM and UTF-16LE BOM env files accurately",
 
 test("resolveBootstrapLogDir honors BITVOID_LOG_DIR, BITVOID_DATA_DIR, and OS defaults", () => {
   assert.match(resolveBootstrapLogDir({ BITVOID_LOG_DIR: "/tmp/custom-logs" }, "linux"), /custom-logs$/);
-  assert.match(resolveBootstrapLogDir({ BITVOID_DATA_DIR: "/tmp/custom-data" }, "linux"), /custom-data\/logs$/);
+  assert.match(resolveBootstrapLogDir({ BITVOID_DATA_DIR: "/tmp/custom-data" }, "linux"), /custom-data[\\/]logs$/);
   assert.equal(
     resolveBootstrapLogDir({ ProgramData: "C:\\ProgramData" }, "win32"),
     "C:\\ProgramData\\BitVoidServer\\logs"

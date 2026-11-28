@@ -57,7 +57,7 @@ test("createServerInstance.start automatically falls back when preferred port is
         BITVOID_TEST_FAST_HASH: "true"
       }
     });
-    await assert.rejects(() => strictServer.start(), /EADDRINUSE/);
+    await assert.rejects(() => strictServer.start(), /EADDRINUSE|EACCES/);
     await strictServer.close();
     strictServer = null;
 
@@ -128,7 +128,7 @@ test("src/server.js persists early bootstrap and startup failure diagnostics to 
     const logPath = join(dir, "logs", "bitvoid-server.log");
     assert.equal(existsSync(logPath), true, "Bootstrap log file must exist even when loadConfig throws");
 
-    const lines = readFileSync(logPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const lines = readFileSync(logPath, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l));
     assert.ok(lines.some((entry) => entry.eventCode === "server.booting"));
     assert.ok(lines.some((entry) => entry.eventCode === "server.startup_failed" && /BITVOID_TOKEN_SECRET/.test(entry.message)));
   } finally {
