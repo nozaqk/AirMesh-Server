@@ -1,0 +1,236 @@
+name: Build and release AirMesh APK
+
+# Builds the native AirMesh Android client and publishes ONE latest APK release.
+#
+# The client source lives in the public repository nozaqk/AirMesh. This workflow
+# pulls it at build time (pinned to an exact commit), applies the AirMesh v1.6.0
+# client changes carried in docs/android/airmesh-v1.6.0-release.patch, then
+# builds, tests, and publishes the APK from *this* repository.
+#
+# Use this while nozaqk/AirMesh itself cannot be pushed to from the automation.
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_ref:
+        description: "nozaqk/AirMesh commit SHA to build (pinned for reproducibility)"
+        required: true
+        default: "fbb6a74665a16cbe3e144950b92e0b94ea2ffaff"
+      version:
+        description: "Semantic version without leading v (tags v<version> and AirMesh-v<version>.apk)"
+        required: true
+        default: "1.6.0"
+      publish:
+        description: "Create the GitHub Release (default true). Set false for a build-only run."
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: "22"
+  JAVA_VERSION: "21"
+  ANDROID_SDK_PLATFORM: "android-36"
+  ANDROID_BUILD_TOOLS: "36.0.0"
+  CLIENT_REPO: "nozaqk/AirMesh"
+
+jobs:
+  build-apk:
+    name: Build & verify APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout AirMesh-Server (release tooling + client patch)
+        uses: actions/checkout@v4
+        with:
+          # Full history is not needed; the workflow file and docs/ patch are enough.
+          fetch-depth: 1
+
+      - name: Checkout AirMesh Android client at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none "https://github.com/${CLIENT_REPO}.git" client-src
+          cd client-src
+          git fetch --depth 1 origin "${{ inputs.client_ref }}"
+          git checkout --force "${{ inputs.client_ref }}"
+          echo "Client commit: $(git rev-parse HEAD)"
+
+      - name: Apply AirMesh v1.6.0 client patch
+        run: |
+          set -euo pipefail
+          cd client-src
+          git am --3way "${GITHUB_WORKSPACE}/docs/android/airmesh-v1.6.0-release.patch"
+          echo "Applied patches:"
+          git log --oneline -2
+
+      - name: Verify rebrand state (no stale BitVoid release/discovery naming)
+        run: |
+          set -euo pipefail
+          cd client-src
+          fail=0
+          check() {
+            if grep -RInE "$1" "$2" >/dev/null 2>&1; then
+              echo "::error file=$2::stale pattern found: $1"
+              fail=1
+            fi
+          }
+          # Release workflow must publish AirMesh-named assets, never BitVoid ones.
+          check 'BitVoid-\$\{\{ steps\.tag\.outputs\.name \}\}\.apk' .github/workflows/release.yml
+          check 'name: BitVoid' .github/workflows/release.yml
+          # Discovery must prefer the AirMesh service type and hostname.
+          grep -q '_airmesh-server\._tcp\.' app/src/main/java/com/bitvoid/network/backend/BitVoidLocalDiscovery.kt \
+            || { echo "::error::AirMesh DNS-SD service type missing"; fail=1; }
+          grep -q '"http://airmesh-server\.local:8787"' app/src/main/java/com/bitvoid/network/backend/BitVoidBackendConnectionManager.kt \
+            || { echo "::error::AirMesh default hostname missing"; fail=1; }
+          # Version must be the AirMesh release line and rank above the last BitVoid build (9 / 1.5.1).
+          code=$(sed -n 's/^[[:space:]]*versionCode = \([0-9]\+\).*/\1/p' app/build.gradle.kts | head -n1)
+          name=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          echo "versionCode=$code versionName=$name"
+          [ "$code" -ge 10 ] || { echo "::error::versionCode must be >= 10"; fail=1; }
+          [ "$name" = "${{ inputs.version }}" ] || { echo "::error::versionName ($name) must match input version (${{ inputs.version }})"; fail=1; }
+          exit "$fail"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform and build-tools
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "${ANDROID_SDK_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Create CI debug keystore
+        run: |
+          keytool -genkeypair -v -keystore client-src/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Unit test and assemble debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd client-src
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee android-validation.log
+
+      - name: Stage APK and checksums
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp client-src/app/build/outputs/apk/debug/app-debug.apk "dist/AirMesh-v${{ inputs.version }}.apk"
+          cd dist
+          sha256sum "AirMesh-v${{ inputs.version }}.apk" | tee SHA256SUMS.txt
+          echo "--- APK metadata ---"
+          ls -lh "AirMesh-v${{ inputs.version }}.apk"
+
+      - name: Verify APK signature and package identity
+        run: |
+          set -euo pipefail
+          BT="${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}"
+          APK="dist/AirMesh-v${{ inputs.version }}.apk"
+          "${BT}/apksigner" verify --print-certs "$APK" | tee apksigner.txt
+          grep -qi "CN=Android Debug" apksigner.txt || { echo "::error::unexpected APK signer"; exit 1; }
+          "${BT}/aapt2" dump badging "$APK" | head -5 | tee badging.txt
+          grep -q "package: name='com.bitvoid.network' versionCode='10' versionName='${{ inputs.version }}'" badging.txt \
+            || { echo "::error::unexpected package identity or version"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airmesh-apk
+          path: |
+            dist/AirMesh-v${{ inputs.version }}.apk
+            dist/SHA256SUMS.txt
+            client-src/android-validation.log
+          retention-days: 30
+
+  publish-release:
+    name: Publish single latest APK release
+    needs: build-apk
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: airmesh-apk
+          path: release-artifacts
+
+      - name: Publish latest release, replacing any previous APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          ASSET="AirMesh-v${VERSION}.apk"
+          REPO="${GITHUB_REPOSITORY}"
+
+          echo "Publishing ${ASSET} as ${TAG} in ${REPO}"
+
+          # Remove every previous release so exactly one latest APK release remains.
+          gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' | while read -r old_tag; do
+            [ -z "$old_tag" ] && continue
+            echo "Removing previous release $old_tag"
+            gh release delete "$old_tag" --repo "$REPO" --yes --cleanup-tag || true
+          done
+
+          cat > release-notes.md <<NOTES
+          ## AirMesh Android v${VERSION}
+
+          Self-contained AirMesh client APK, built and tested from commit \`${GITHUB_SHA::7}\`.
+
+          | Asset | Description |
+          |---|---|
+          | \`${ASSET}\` | AirMesh Android client v${VERSION} (debug-signed for sideloading) |
+
+          **Highlights**
+          - Discovers AirMesh Server 1.2.0+ via DNS-SD \`_airmesh-server._tcp\` and hostname \`airmesh-server.local\`.
+          - Pre-rebrand \`_bitvoid-server._tcp\` / \`bitvoid-server.local\` are kept as fallbacks, so older Servers still work.
+          - Server endpoints are still verified with the health probe and Server identity check before use.
+          - \`versionCode\` 10 / \`versionName\` ${VERSION}; upgrades in place over the previous build.
+
+          Verify the download with \`SHA256SUMS.txt\`:
+
+          \`\`\`bash
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+          NOTES
+
+          # Idempotent: upload into the release if a re-run recreated it.
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "release-artifacts/${ASSET}" \
+              "release-artifacts/SHA256SUMS.txt" \
+              --repo "$REPO" \
+              --clobber
+            gh release edit "$TAG" \
+              --repo "$REPO" \
+              --title "AirMesh v${VERSION}" \
+              --notes-file release-notes.md \
+              --latest
+          else
+            gh release create "$TAG" \
+              "release-artifacts/${ASSET}" \
+              "release-artifacts/SHA256SUMS.txt" \
+              --repo "$REPO" \
+              --title "AirMesh v${VERSION}" \
+              --notes-file release-notes.md \
+              --latest
+          fi
+
+          gh release view "$TAG" --repo "$REPO" --json tagName,name,isLatest,assets \
+            --jq '"published \(.tagName) (\(.name)) latest=\(.isLatest)", (.assets[] | "  asset: \(.name) \(.size) bytes")'
