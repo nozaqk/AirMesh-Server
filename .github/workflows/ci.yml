@@ -307,7 +307,6 @@ jobs:
       - name: Load every QML screen offscreen
         shell: bash
         run: |
-          set -o pipefail
           exe=$(find desktop/build -name "airmesh-qml-smoke*" -type f -perm -u+x | head -1)
           if [ -z "$exe" ]; then
             echo "::error::airmesh-qml-smoke was not built"
@@ -315,14 +314,18 @@ jobs:
             exit 1
           fi
           echo "running $exe"
+          set +e
           if [ "$RUNNER_OS" = "Linux" ]; then
-            QT_QPA_PLATFORM=offscreen "$exe" 2>&1 | tee /tmp/smoke.log
+            QT_QPA_PLATFORM=offscreen "$exe" > /tmp/smoke.log 2>&1
           else
-            "$exe" 2>&1 | tee /tmp/smoke.log
+            "$exe" > /tmp/smoke.log 2>&1
           fi
-          status=${PIPESTATUS[0]}
+          status=$?
+          set -e
+          cat /tmp/smoke.log
           if [ "$status" -ne 0 ]; then
-            msg=$(grep -iE "fail|error|invalid|not ready" /tmp/smoke.log | head -20 | tr '\n' ' ' | sed 's/%/%25/g')
-            echo "::error file=desktop/qml/Main.qml::$msg"
+            # Collapse to one line so the annotation stays readable through the API.
+            msg=$(grep -iE "fail|error|invalid|not ready|unable" /tmp/smoke.log | head -15 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g')
+            echo "::error file=desktop/qml/Main.qml::${msg}"
+            exit "$status"
           fi
-          exit "$status"
