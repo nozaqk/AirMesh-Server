@@ -57,7 +57,7 @@ ScrollView {
                 RowLayout {
                     Text { text: "Software Updates"; color: "#f0f6fc"; font.weight: Font.Bold; Layout.fillWidth: true }
                     StatusBadge {
-                        text: upd.updateAvailable ? ("UPDATE " + upd.availableVersion) : ("UP TO DATE v" + (upd.installedVersion || "1.2.0"))
+                        text: upd.updateAvailable ? ("UPDATE " + upd.availableVersion) : ("UP TO DATE v" + (upd.installedVersion || "1.3.0"))
                         tone: upd.updateAvailable ? "warn" : "ok"
                     }
                 }

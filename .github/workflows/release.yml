@@ -315,7 +315,12 @@ jobs:
           | **Linux (RHEL / Fedora / openSUSE)** | \`AirMesh-Server-${VER}-linux-x86_64.rpm\` | Native \`.rpm\` package with \`systemd\` service and self-contained Qt 6 Desktop app |
           | **Linux (Portable AppImage)** | \`AirMesh-Server-${VER}-linux-x86_64.AppImage\` | Zero-install portable x86_64 AppImage with bundled server + Qt 6 Desktop runtime |
 
-          ### What's Fixed & Improved in v${VER}
+          ### What's New in v${VER}
+          - **AirMesh rebrand**: every BitVoid identifier is now AirMesh, across the Server, the native Qt 6 Desktop app, and all packages — environment variables (\`AIRMESH_*\`), npm package and CLI names (\`airmesh-server\`, \`airmesh-admin\`), OS services (\`AirMeshServer\`, \`airmesh-server.service\`, \`com.airmesh.server\`), data directories (\`/var/lib/airmesh-server\`, \`%ProgramData%\\AirMeshServer\`), log files (\`airmesh-server.log\`), JWT \`iss\`/\`aud\`, IPC endpoints, and the mDNS/DNS-SD service type (\`_airmesh-server._tcp\`).
+          - **Upgrade compatibility**: encrypted backups written before the rename still verify and restore, and the Windows/macOS installers still detect and migrate an existing BitVoid installation.
+          - **Migration guide**: see \`docs/DEPLOYMENT.md\` §3.1 for the one-time environment-variable and data-directory rename.
+
+          ### Fixed & Improved
           - **Service Startup & Resilience**: Automatic port fallback when TCP \`8787\` is reserved or occupied (\`EACCES\` / \`EADDRINUSE\`), async mDNS (\`UDP 5353\`) error isolation, BOM-safe \`server.env\` decoding & self-healing validation, LF/CRLF-safe SQLite migration checksums, and persistent WinSW multi-stage failure recovery.
           - **Pre-IPC Bootstrap Diagnostics**: Early startup/crash events are persisted directly to \`airmesh-server.log\`, and the Desktop app surfaces offline logs across \`airmesh-server.log\`, Windows \`service-logs\\AirMeshServer.{err,out,wrapper}.log\`, macOS \`/tmp/airmesh-server.*.log\`, and Linux \`systemd\` journal.
           - **Clear Local IPC & Service Lifecycle UX**: Replaced cryptic Qt \`QLocalSocket::connectToServer: Invalid name\` errors with clear service status guidance, added asynchronous startup readiness polling on **Start Service**, and added self-healing service installation fallbacks across Windows, macOS, and Linux.

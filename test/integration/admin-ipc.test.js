@@ -200,7 +200,7 @@ test("Protected local IPC administration: owner-only socket, built-in default ad
     assert.equal(setCfg.saved, true);
 
     const upd = await sendAdminIpcRequest({ ipcPath, method: "updates.status", authToken: adminToken });
-    assert.equal(upd.installedVersion, "1.2.0");
+    assert.equal(upd.installedVersion, "1.3.0");
 
     // Admin logout revokes session immediately
     const logoutRes = await sendAdminIpcRequest({ ipcPath, method: "admin.logout", authToken: adminToken });

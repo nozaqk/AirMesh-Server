@@ -1,4 +1,4 @@
-export const SERVER_VERSION = "1.2.0";
+export const SERVER_VERSION = "1.3.0";
 export const API_VERSION = "1.1.0";
 export const API_PREFIX = "/api/v1";
 export const EVENT_PROTOCOL_VERSION = 1;
