@@ -5,13 +5,14 @@ import "../components"
 
 ScrollView {
     id: root
+    readonly property real activeGutter: theme.gutter
     clip: true
 
     readonly property var cfg: backend.serverConfig || {}
     readonly property var upd: backend.updateStatus || {}
 
     ColumnLayout {
-        width: root.availableWidth - 2 * theme.gutter
+        width: root.availableWidth - activeGutter * 2
         x: theme.gutter
         y: theme.gutter
         spacing: 16

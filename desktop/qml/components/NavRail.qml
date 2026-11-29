@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "components"
 
 // The navigation rail. Slides in over the workspace as an overlay so the content keeps
 // the full window width, and can be pinned open for users who prefer it.
