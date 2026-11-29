@@ -281,8 +281,22 @@ void DashboardBackend::loadDemoState(bool withLogin) {
     m_securityInfo = QVariantMap{
         {QStringLiteral("tlsEnabled"), false},
         {QStringLiteral("sessionsActive"), 2}};
+    // Matches the adminIpcServer "database.status" reply: stats / migrations / integrity.
     m_databaseStatus = QVariantMap{
-        {QStringLiteral("sizeMb"), 1.2},
+        {QStringLiteral("databasePath"), QStringLiteral("C:/ProgramData/AirMesh/data/airmesh.db")},
+        {QStringLiteral("stats"), QVariantMap{
+            {QStringLiteral("fileSizeBytes"), 1.2 * 1024 * 1024},
+            {QStringLiteral("walSizeBytes"), 65536},
+            {QStringLiteral("totalDiskBytes"), 1.3 * 1024 * 1024},
+            {QStringLiteral("journalMode"), QStringLiteral("wal")},
+            {QStringLiteral("sqliteVersion"), QStringLiteral("3.45.1")}}},
+        {QStringLiteral("migrations"), QVariantMap{
+            {QStringLiteral("currentVersion"), 7},
+            {QStringLiteral("latestVersion"), 7},
+            {QStringLiteral("pending"), 0}}},
+        {QStringLiteral("integrity"), QVariantMap{
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("checkedAt"), QStringLiteral("2026-11-29T20:41:00Z")}}},
         {QStringLiteral("backups"), 1}};
     m_serverConfig = QVariantMap{
         {QStringLiteral("port"), 8787},

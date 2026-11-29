@@ -137,6 +137,9 @@ ScrollView {
                     font.pixelSize: 12
                     lineHeight: 1.35
                     Layout.fillWidth: true
+                    // Needed for WordWrap inside a RowLayout: without a width the text
+                    // takes its implicit single-line width and the banner clips it.
+                    Layout.preferredWidth: 0
                 }
             }
         }
