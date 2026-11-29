@@ -305,33 +305,64 @@ jobs:
           fi
 
       - name: Self-test the real desktop binary (bundled resources)
+        id: selftest-windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # PowerShell on Windows: bash -eo pipefail kept killing this step on a
+          # non-zero pipeline before any diagnostic could be emitted.
+          Get-ChildItem desktop/build -Recurse -File -Filter "airmesh-server-desktop*" -ErrorAction SilentlyContinue |
+            Select-Object -First 20 | ForEach-Object { Write-Host $_.FullName }
+          $exe = Get-ChildItem desktop/build -Recurse -File -Filter "airmesh-server-desktop*" -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch "smoke" } | Select-Object -First 1
+          if (-not $exe) { Write-Host "::error::airmesh-server-desktop was not built"; exit 1 }
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $out = & $exe.FullName --self-test 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          $out | Set-Content -Path selftest.log
+          Write-Host $out
+          if ($code -ne 0 -or $out -notmatch "all screens loaded from the bundled resources") {
+            $msg = ($out -split "`n" | Select-String -Pattern "FAIL|not a type|No such file|cannot|error|failed" |
+              Select-Object -First 8) -join " | "
+            $msg = $msg.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
+            Write-Host "::error file=desktop/src/main.cpp::self-test failed (exit $code): $msg"
+            exit 1
+          }
+
+      - name: Self-test the real desktop binary (bundled resources)
+        id: selftest-posix
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           # The smoke test loads QML from the source tree; this loads from the same resource
           # bundle the shipped app uses, which is where the launch failure originated.
-          # GitHub runs this with `bash -e -o pipefail`. A command substitution whose
-          # pipeline exits non-zero kills the step on the spot - before any diagnostic can
-          # be printed - which is how this step kept reporting a bare "exit code 1".
-          # Every probe below is therefore guarded with `|| true`.
+          # Guard every probe: a non-zero pipeline in $(...) aborts the step under `bash -e`.
           set +e
-          find desktop/build -maxdepth 3 -type f -name "airmesh-server-desktop*" 2>/dev/null | sed -n 1,20p
-          exe=$(find desktop/build \( -name "airmesh-server-desktop.exe" -o -name "airmesh-server-desktop" \) -type f 2>/dev/null | sort | sed -n 1p)
-          status=$?
+          exe=$(find desktop/build \( -name "airmesh-server-desktop" \) -type f 2>/dev/null | sort | sed -n 1p)
           if [ -z "$exe" ]; then
-            echo "::error::airmesh-server-desktop was not built (find exited $status)"
+            echo "::error::airmesh-server-desktop was not built"
             exit 1
           fi
-          log="selftest.log"
           echo "running $exe --self-test"
-          QT_QPA_PLATFORM=offscreen "$exe" --self-test > "$log" 2>&1
+          QT_QPA_PLATFORM=offscreen "$exe" --self-test > selftest.log 2>&1
           status=$?
-          set -e
-          cat "$log"
-          if [ "$status" -ne 0 ] || ! grep -q "all screens loaded from the bundled resources" "$log"; then
-            msg=$(grep -iE "fail|error|invalid|not ready|not a type|cannot" "$log" 2>/dev/null | sed -n 1,12p | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g')
+          cat selftest.log
+          if [ "$status" -ne 0 ] || ! grep -q "all screens loaded from the bundled resources" selftest.log; then
+            msg=$(grep -iE "fail|error|not a type|cannot" selftest.log 2>/dev/null | sed -n 1,12p | tr '\n' ' ' | sed 's/%/%25/g' || true)
             echo "::error file=desktop/src/main.cpp::self-test failed (exit $status): ${msg:-no output captured}"
             exit 1
           fi
+
+      - name: Report self-test output
+        if: failure() && hashFiles('selftest.log') != ''
+        shell: pwsh
+        run: |
+          # Annotations are readable without job-log access, so echo the log through them.
+          $lines = Get-Content selftest.log -ErrorAction SilentlyContinue | Select-Object -First 40
+          foreach ($line in $lines) {
+            $safe = $line.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
+            Write-Host "::warning file=desktop/src/main.cpp::$safe"
+          }
 
       - name: Load every QML screen offscreen
         shell: bash
