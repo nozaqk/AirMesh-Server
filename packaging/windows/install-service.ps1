@@ -58,6 +58,21 @@ function Test-Elevated {
     }
 }
 
+function Test-ServiceRecordPresent {
+    # sc.exe query exits nonzero when the service is fully gone. Its stderr is expected
+    # output here, so it must not be promoted to a terminating error.
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "SilentlyContinue"
+        & sc.exe query $ServiceName *> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 function Write-LogTail {
     param([string]$Path, [int]$Lines = 40)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
@@ -225,12 +240,16 @@ function Write-ServiceFailureDiagnostics {
         Write-Diag "Service status: not registered with the Service Control Manager."
     }
 
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
     try {
-        & sc.exe qc $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc qc: $_" }
-    } catch { Write-Diag "sc qc failed: $($_.Exception.Message)" }
-    try {
-        & sc.exe query $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc query: $_" }
-    } catch { Write-Diag "sc query failed: $($_.Exception.Message)" }
+        & sc.exe qc $ServiceName *>&1 | ForEach-Object { Write-Diag "sc qc: $_" }
+        & sc.exe query $ServiceName *>&1 | ForEach-Object { Write-Diag "sc query: $_" }
+    } catch {
+        Write-Diag "sc.exe diagnostics unavailable: $($_.Exception.Message)"
+    } finally {
+        $ErrorActionPreference = $previous
+    }
 
     foreach ($required in @(
         (Join-Path $InstallDir "AirMeshServer.exe"),
@@ -272,10 +291,14 @@ function Remove-ExistingService {
     # A deleted service lingers in the SCM until every handle is closed. Re-creating it
     # too early fails with 1072 (ERROR_SERVICE_MARKED_FOR_DELETE), so wait for both the
     # service object and the SCM record to disappear before reinstalling.
+    #
+    # NOTE: never pipe a native command's stderr (2>&1) while $ErrorActionPreference is
+    # "Stop". PowerShell 5.1 turns the resulting ErrorRecord into a NativeCommandError
+    # that terminates the script - which is exactly what "service does not exist" is
+    # here, so the check would always throw instead of reporting "gone".
     for ($i = 0; $i -lt 60; $i++) {
         $serviceGone = -not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)
-        & sc.exe query $ServiceName 2>&1 | Out-Null
-        $recordGone = ($LASTEXITCODE -ne 0)
+        $recordGone = -not (Test-ServiceRecordPresent)
         if ($serviceGone -and $recordGone) {
             Write-Diag "Previous service fully removed."
             return
