@@ -1,7 +1,5 @@
 // AirMesh desktop design tokens.
-.pragma library
 
-// AirMesh desktop design tokens.
 // Single source of truth for colour and metrics so every screen stays consistent.
 
 // Surfaces, darkest to lightest.
