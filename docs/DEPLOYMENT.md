@@ -82,6 +82,16 @@ To migrate:
 2. Rename the data directory and the `*.sqlite` database file, then rename the `BITVOID_*` keys in `server.env`/`.env` to `AIRMESH_*`. Keep the same `AIRMESH_TOKEN_SECRET` value so existing sessions and encrypted configuration continue to work.
 3. Reinstall the package. Encrypted backups written under the old name still verify and restore, and Android clients must be updated to the `_airmesh-server._tcp` discovery type.
 
+### 3.2 First-run password change is rejected ("Administrator authentication is required.") on 1.3.0
+
+Builds of the Desktop app shipped with **1.3.0** could not complete the mandatory first-run password change. Every attempt, with any password, failed with **"Administrator authentication is required."**
+
+This was a client bug, not a password or permissions problem: the Desktop app attached the administrator credential *inside* the request parameters, while the local IPC server only read it from the request envelope. Authentication is checked before the form's contents, so the reset could never succeed.
+
+**Fix:** install **1.3.1** or later — it needs no other change. The server now accepts the credential in either position, and the Desktop app sends it where the IPC server reads it.
+
+The 1.3.0 Dashboard cannot be worked around from inside the app; there is no CLI password command in that build either. No data is lost by upgrading: the existing database, enrollment state, and API settings are reused, so the first-run dialog simply completes once the password is accepted.
+
 
 ## 4. Firewall Guidance
 
