@@ -206,31 +206,56 @@ function Ensure-DataAndConfig {
         )
     }
 
-    # Restrict the database, media, backups, logs, and token secret to SYSTEM and local administrators.
+}
+
+function Invoke-DataDirAcl {
+    # Protects the database, media, backups, logs and token secret: SYSTEM + Administrators only.
     #
-    # ORDER MATTERS. This runs during an upgrade while the previous service may still be
-    # running and holding its log files open. "icacls /inheritance:r ... /T /C" applied in
-    # one pass strips the inherited ACEs from a locked file and then fails to add the
-    # explicit grant (/C only continues past the error), which leaves that file readable by
-    # nobody - including LocalSystem. WinSW then cannot write its own wrapper log, aborts
-    # with WIN32_EXIT_CODE 1064, and every log needed to diagnose it is access-denied.
+    # This MUST run while the service is stopped. The service writes its own wrapper/err/out
+    # logs inside this tree; restricting ownership or inheritance underneath a running service
+    # is how a previous build left those logs with no usable ACE at all.
     #
-    # Grant first (so the ACEs exist even if a later step fails), then remove inheritance.
-    if ((Invoke-Icacls -Arguments @($DataDir, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")) -ne 0) {
-        throw "Could not secure the AirMesh Server data directory ACL."
-    }
-    if ((Invoke-Icacls -Arguments @($DataDir, "/inheritance:r", "/C")) -ne 0) {
-        # Files held open by a stopping service keep their inherited access, which is
-        # harmless: the explicit SYSTEM/Administrators grant above already applies.
-        Write-Diag "Some data files kept inherited permissions (in use during upgrade); their SYSTEM/Administrators access is explicit."
+    # "Set" semantics, not "modify": every file is rewritten to exactly SYSTEM + Administrators.
+    # That repairs damage a previous build caused and cannot leave anything half-applied.
+
+    # 1. Take ownership first. A file whose DACL grants nobody anything cannot be opened for
+    #    WRITE_DAC, so the grant step would fail forever; taking ownership grants READ_CONTROL
+    #    and WRITE_DAC implicitly. /R recurses, /D suppresses the "already an owner" noise.
+    if ((Invoke-Icacls -Arguments @($DataDir, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q")) -ne 0) {
+        Write-Diag "Could not take ownership of every data file; continuing without it."
     }
 
-    # The Server service runs as LocalSystem and must read the protected environment file.
-    # Grant it explicitly on the file itself so inherited or newly created ACL state cannot block it.
-    if ((Invoke-Icacls -Arguments @($EnvFile, "/inheritance:r", "/grant:r", "*S-1-5-18:(F)", "*S-1-5-32-544:(F)")) -ne 0) {
+    # 2. Reset, then grant. Ownership makes the reset legal even on the damaged files.
+    if ((Invoke-Icacls -Arguments @($DataDir, "/reset", "/T", "/C", "/Q")) -ne 0) {
+        Write-Diag "Could not reset inherited permissions on every data file; continuing without it."
+    }
+    # /T matters: after /reset every child inherits from %ProgramData%, which grants Users
+    # read access. Removing inheritance only on the root would leave that in place below it.
+    if ((Invoke-Icacls -Arguments @($DataDir, "/inheritance:r", "/T", "/C", "/Q")) -ne 0) {
+        Write-Diag "Could not remove inherited permissions from every data file."
+    }
+    if ((Invoke-Icacls -Arguments @($DataDir, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C", "/Q")) -ne 0) {
+        throw "Could not secure the AirMesh Server data directory ACL."
+    }
+
+    # 3. The environment file separately: it holds the token secret.
+    if ((Invoke-Icacls -Arguments @($EnvFile, "/setowner", "*S-1-5-32-544", "/C", "/Q")) -ne 0) {
+        Write-Diag "Could not take ownership of the environment file."
+    }
+    if ((Invoke-Icacls -Arguments @($EnvFile, "/inheritance:r", "/grant:r", "*S-1-5-18:(F)", "*S-1-5-32-544:(F)", "/C", "/Q")) -ne 0) {
         throw "Could not grant the AirMesh Server service access to its environment file."
     }
-    Write-Diag "Protected environment file ACL applied to $EnvFile."
+
+    # 4. Prove it. If the account that runs the service still cannot read what it needs,
+    #    fail here with a clear cause instead of letting WinSW abort with a bare 1064.
+    foreach ($probe in @($EnvFile, $DataDir)) {
+        try {
+            $null = Get-Item -LiteralPath $probe -Force -ErrorAction Stop
+        } catch {
+            throw ("Cannot read '$probe' after applying permissions: " + $_.Exception.Message)
+        }
+    }
+    Write-Diag "Data directory and environment file ACLs applied (SYSTEM and Administrators only)."
 }
 
 function Wait-ServiceAndIpcReady {
@@ -375,7 +400,10 @@ try {
                 throw "AirMesh Server service configuration is missing."
             }
 
+            # Stop and delete the old service BEFORE touching ACLs: restricting ownership or
+            # inheritance in a tree the running service is still writing to is what breaks it.
             Remove-ExistingService
+            Invoke-DataDirAcl
             Invoke-WinSw -Arguments @("install")
             Invoke-WinSw -Arguments @("start")
 

@@ -165,9 +165,34 @@ jobs:
             $service = Get-Service -Name "AirMeshServer"
             if ($service.Status -ne "Running") { throw "Windows service is not running." }
 
+            # Reproduce the damage a 1.3.1 install left behind: service logs inside the data
+            # directory whose DACL grants nobody anything. Repairing that requires taking
+            # ownership first; without it the grant fails forever and the service aborts
+            # with WIN32_EXIT_CODE 1064 and access-denied logs.
+            $svcLogs = Join-Path $dataDir "service-logs"
+            foreach ($victim in @(
+              (Join-Path $svcLogs "AirMeshServer.wrapper.log"),
+              (Join-Path $svcLogs "AirMeshServer.out.log"),
+              (Join-Path $dataDir "logs\airmesh-server.log")
+            )) {
+              if (Test-Path -LiteralPath $victim) {
+                & icacls.exe $victim /inheritance:r | Out-Null
+                & icacls.exe $victim /deny "*S-1-1-0:(F)" | Out-Null
+                # The point is that LocalSystem itself can no longer write its own log.
+                $victimDenied = $false
+                try {
+                  [System.IO.File]::AppendAllText($victim, "")
+                } catch {
+                  $victimDenied = $true
+                }
+                if (-not $victimDenied) { throw "Could not simulate the damaged ACL on $victim." }
+                Write-Host "damaged ACL on $victim (write is now denied)"
+              }
+            }
+
             # Re-run install over the already-registered, running service. This is the
             # upgrade path users hit, and the only one that exercises service removal,
-            # SCM marked-for-deletion handling, and re-creation.
+            # SCM marked-for-deletion handling, ACL repair, and re-creation.
             if (Test-Path -LiteralPath $script:transcript) { Remove-Item -LiteralPath $script:transcript -Force }
             & $installScript -Action install -InstallDir $stage -DataDir $dataDir -LogPath $script:transcript
             if ($LASTEXITCODE -ne 0) {

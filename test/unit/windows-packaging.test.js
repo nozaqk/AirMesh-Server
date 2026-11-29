@@ -160,22 +160,39 @@ test("service script never pipes native stderr under ErrorActionPreference=Stop"
   assert.match(script, /\$recordGone = -not \(Test-ServiceRecordPresent\)/);
 });
 
-test("upgrade keeps data-directory ACLs intact for a service that is still holding logs", () => {
+test("data-directory ACLs are hardened only after the service is stopped", () => {
   const script = read("packaging/windows/install-service.ps1");
-  const aclBlock = script.slice(script.indexOf("Restrict the database"), script.indexOf("function Wait-ServiceAndIpcReady"));
-  // Grant before removing inheritance: a single /inheritance:r ... /T /C pass strips
-  // inherited access from a locked log file and then cannot add the grant, leaving the
-  // file inaccessible to LocalSystem itself (WIN32_EXIT_CODE 1064 + access-denied logs).
-  const grantIndex = aclBlock.indexOf('"/grant:r"');
-  const inheritIndex = aclBlock.indexOf('"/inheritance:r"');
-  assert.ok(grantIndex >= 0 && inheritIndex >= 0);
-  assert.ok(grantIndex < inheritIndex, "explicit grant must be applied before inheritance is removed");
-  // native stderr must not be able to terminate the script
-  assert.match(script, /function Invoke-Icacls/);
-  // The only direct icacls invocation must be the guarded one inside Invoke-Icacls.
-  const directCalls = (script.match(/& icacls\.exe/g) || []).length;
-  assert.equal(directCalls, 1, "icacls must only be called through Invoke-Icacls");
-  assert.match(script, /\$null = & icacls\.exe @Arguments \*>&1/);
+  const installBlock = script.slice(script.indexOf('"install" {'), script.indexOf('"uninstall" {'));
+
+  // Restricting ownership/inheritance under a running service is what damaged 1.3.1 installs.
+  const removeIndex = installBlock.indexOf("Remove-ExistingService");
+  const aclIndex = installBlock.indexOf("Invoke-DataDirAcl");
+  const winswIndex = installBlock.indexOf('Invoke-WinSw -Arguments @("install")');
+  assert.ok(removeIndex >= 0 && aclIndex >= 0 && winswIndex >= 0);
+  assert.ok(removeIndex < aclIndex, "the old service must be removed before ACLs change");
+  assert.ok(aclIndex < winswIndex, "ACLs must be settled before the new service is registered");
+
+  // ACL hardening must not hide inside the data/config helper that used to run first.
+  const ensureFn = script.slice(script.indexOf("function Ensure-DataAndConfig"), script.indexOf("function Invoke-DataDirAcl"));
+  assert.doesNotMatch(ensureFn, /icacls/);
+});
+
+test("permission repair takes ownership so a zero-ACE file can be fixed", () => {
+  const script = read("packaging/windows/install-service.ps1");
+  const aclFn = script.slice(script.indexOf("function Invoke-DataDirAcl"), script.indexOf("function Wait-ServiceAndIpcReady"));
+
+  // A file whose DACL grants nobody anything cannot be opened for WRITE_DAC, so granting
+  // without taking ownership first can never repair damage the 1.3.1 installer caused.
+  const ownerIndex = aclFn.indexOf('"/setowner"');
+  const grantIndex = aclFn.indexOf('"/grant:r"');
+  assert.ok(ownerIndex >= 0, "ownership must be taken before granting");
+  assert.ok(ownerIndex < grantIndex, "ownership must be taken before granting");
+  assert.match(aclFn, /"\/reset", "\/T"/);
+  assert.match(aclFn, /"\/inheritance:r", "\/T"/);
+  // Prove the result instead of letting WinSW fail with a bare 1064.
+  assert.match(aclFn, /Cannot read '/);
+  // Only one direct icacls call site, the guarded one.
+  assert.equal((script.match(/& icacls\.exe/g) || []).length, 1);
 });
 
 test("service diagnostics fall back to the event log when files are unreadable", () => {
