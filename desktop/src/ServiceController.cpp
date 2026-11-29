@@ -6,11 +6,14 @@
 #include <QFile>
 #include <QFileDevice>
 #include <QFileInfo>
+#include <QElapsedTimer>
+#include <QLocalSocket>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QThread>
 
 #ifndef Q_OS_WIN
 #include <unistd.h>
@@ -52,11 +55,15 @@ ServiceController::ServiceController(QObject *parent)
 {
 }
 
-bool ServiceController::runOsCommand(const QString &program, const QStringList &args, QString *out) const {
+bool ServiceController::runOsCommand(const QString &program, const QStringList &args, QString *out,
+                                     int timeoutMs) const {
     QProcess proc;
+    proc.setProcessChannelMode(QProcess::MergedChannels);
     proc.start(program, args);
-    if (!proc.waitForFinished(30000)) {
-        if (out) *out = QStringLiteral("Timed out waiting for %1").arg(program);
+    if (!proc.waitForFinished(timeoutMs)) {
+        proc.kill();
+        proc.waitForFinished(2000);
+        if (out) *out = QStringLiteral("Timed out after %1s waiting for %2").arg(timeoutMs / 1000).arg(program);
         return false;
     }
     const QString stdoutStr = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
@@ -206,6 +213,53 @@ QString ServiceController::queryServiceStatus() const {
 #endif
 }
 
+#ifdef Q_OS_WIN
+bool ServiceController::waitForLocalIpc(int timeoutMs) const {
+    // The Windows IPC endpoint is a named pipe, not a filesystem entry, so probe it by
+    // connecting. QLocalSocket wants the bare pipe name (see IpcClient::sendRequest).
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeoutMs) {
+        QLocalSocket probe;
+        probe.connectToServer(QStringLiteral("airmesh-server-admin"));
+        if (probe.waitForConnected(500)) {
+            probe.disconnectFromServer();
+            return true;
+        }
+        QThread::msleep(250);
+    }
+    return false;
+}
+
+bool ServiceController::runInstallScript(const QString &installScript, const QString &installRoot,
+                                        QString *outputMessage, const QString *previousOutput) const {
+    QString detail;
+    const bool ok = runOsCommand(
+        QStringLiteral("powershell.exe"),
+        {
+            QStringLiteral("-NoProfile"),
+            QStringLiteral("-ExecutionPolicy"),
+            QStringLiteral("Bypass"),
+            QStringLiteral("-File"),
+            QDir::toNativeSeparators(installScript),
+            QStringLiteral("-Action"),
+            QStringLiteral("install"),
+            QStringLiteral("-InstallDir"),
+            QDir::toNativeSeparators(installRoot)
+        },
+        &detail,
+        180000  // service reinstall: stop, delete, re-create, start and wait for readiness
+    );
+    if (outputMessage) {
+        // Keep the original start failure visible when the repair itself also fails.
+        *outputMessage = ok || !previousOutput || previousOutput->trimmed().isEmpty()
+            ? detail
+            : QStringLiteral("%1 | %2").arg(*previousOutput, detail);
+    }
+    return ok;
+}
+#endif
+
 bool ServiceController::startService(QString *outputMessage) const {
     const QString currentStatus = queryServiceStatus();
     if (currentStatus == QStringLiteral("running")) {
@@ -214,33 +268,44 @@ bool ServiceController::startService(QString *outputMessage) const {
     }
 
 #ifdef Q_OS_WIN
-    if (currentStatus == QStringLiteral("not-installed")) {
-        const QString appDir = QCoreApplication::applicationDirPath();
-        const QString installRoot = QDir::cleanPath(QDir(appDir).filePath(QStringLiteral("..")));
-        const QString installScript = QDir(installRoot).filePath(QStringLiteral("packaging/windows/install-service.ps1"));
-        if (QFileInfo::exists(installScript)) {
-            return runOsCommand(
-                QStringLiteral("powershell.exe"),
-                {
-                    QStringLiteral("-NoProfile"),
-                    QStringLiteral("-ExecutionPolicy"),
-                    QStringLiteral("Bypass"),
-                    QStringLiteral("-File"),
-                    QDir::toNativeSeparators(installScript),
-                    QStringLiteral("-Action"),
-                    QStringLiteral("install"),
-                    QStringLiteral("-InstallDir"),
-                    QDir::toNativeSeparators(installRoot)
-                },
-                outputMessage
-            );
-        }
+    // Resolve the install root from the executable location. Nothing below calls
+    // QFileInfo::exists() on a declared-but-uninitialised QString: QString()
+    // normalises to an empty string, while a null QString would abort in Qt 6.
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QString installRoot = QDir::cleanPath(QDir(appDir).filePath(QStringLiteral("..")));
+    const QString installScript = QDir(installRoot).filePath(QStringLiteral("packaging/windows/install-service.ps1"));
+    const QString wrapper = QDir(installRoot).filePath(QStringLiteral("AirMeshServer.exe"));
+    const bool scriptAvailable = QFileInfo::exists(installScript);
+    const bool wrapperAvailable = QFileInfo::exists(wrapper);
+    const bool registered = currentStatus != QStringLiteral("not-installed");
+
+    // A plain "wrapper start" only repairs a healthy registration. When the service is
+    // absent, or registered but unable to start, (re)install it: that recreates the SCM
+    // entry, re-validates the bundled runtime, rewrites a damaged configuration, and
+    // writes diagnostics. Without this, one failed start leaves "Start Service"
+    // permanently broken with only a generic IPC error.
+    if (scriptAvailable && !registered) {
+        return runInstallScript(installScript, installRoot, outputMessage);
     }
-    const QString wrapper = resolveWindowsServiceWrapperPath();
-    if (QFileInfo::exists(wrapper)) {
-        return runOsCommand(wrapper, {QStringLiteral("start")}, outputMessage);
+
+    QString startOutput;
+    const bool started = wrapperAvailable
+        ? runOsCommand(wrapper, {QStringLiteral("start")}, &startOutput)
+        : runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("start"), QStringLiteral("AirMeshServer")}, &startOutput);
+
+    if (started && waitForLocalIpc(15000)) {
+        if (outputMessage) *outputMessage = startOutput;
+        return true;
     }
-    return runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("start"), QStringLiteral("AirMeshServer")}, outputMessage);
+
+    if (scriptAvailable) {
+        // The service would not start from its existing registration; repair it once and
+        // keep the original failure in the message when the repair also fails.
+        return runInstallScript(installScript, installRoot, outputMessage, &startOutput);
+    }
+
+    if (outputMessage) *outputMessage = startOutput;
+    return false;
 #elif defined(Q_OS_MACOS)
     const QString domain = QStringLiteral("gui/%1").arg(static_cast<qulonglong>(::getuid()));
     if (currentStatus == QStringLiteral("not-installed")) {
@@ -363,6 +428,7 @@ QStringList ServiceController::resolveOfflineLogPaths() {
     paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.err.log")));
     paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.out.log")));
     paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.wrapper.log")));
+    paths.append(QDir(svcLogs).filePath(QStringLiteral("install-service.log")));
 #elif defined(Q_OS_MACOS)
     paths.append(QStringLiteral("/tmp/airmesh-server.stderr.log"));
     paths.append(QStringLiteral("/tmp/airmesh-server.stdout.log"));
@@ -399,10 +465,13 @@ QStringList ServiceController::readOfflineDiskLogs(int maxLines) const {
 #endif
 
     if (combined.isEmpty()) {
-        return {
-            QStringLiteral("No offline Server log entries found yet."),
-            QStringLiteral("Checked: %1").arg(QDir::toNativeSeparators(resolveDefaultLogFilePath()))
-        };
+        QStringList message;
+        message.append(QStringLiteral("No offline Server log entries found yet."));
+        message.append(QStringLiteral("Checked:"));
+        for (const QString &path : candidates) {
+            message.append(QStringLiteral("  %1").arg(QDir::toNativeSeparators(path)));
+        }
+        return message;
     }
 
     while (!combined.isEmpty() && combined.last().isEmpty()) {

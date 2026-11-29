@@ -25,6 +25,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 CloseApplications=yes
+RestartApplications=no
+SetupLogging=yes
+UsePreviousAppDir=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -72,6 +75,7 @@ var
   ServiceScript: string;
   PowerShellParams: string;
   StopLog: string;
+  ServiceLog: string;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -103,17 +107,27 @@ begin
   if CurStep = ssPostInstall then
   begin
     ServiceScript := ExpandConstant('{app}\packaging\windows\install-service.ps1');
+    ServiceLog := ExpandConstant('{commonappdata}\AirMeshServer\service-logs\install-service.log');
     if WizardIsTaskSelected('installservice') then
       PowerShellParams := '-NoProfile -ExecutionPolicy Bypass -File "' + ServiceScript +
-        '" -Action install -InstallDir "' + ExpandConstant('{app}') + '"'
+        '" -Action install -InstallDir "' + ExpandConstant('{app}') +
+        '" -LogPath "' + ServiceLog + '"'
     else
       PowerShellParams := '-NoProfile -ExecutionPolicy Bypass -File "' + ServiceScript +
-        '" -Action uninstall -InstallDir "' + ExpandConstant('{app}') + '"';
+        '" -Action uninstall -InstallDir "' + ExpandConstant('{app}') +
+        '" -LogPath "' + ServiceLog + '"';
 
+    // Do not hide PowerShell: its transcript is the only explanation when service
+    // configuration fails, and it is also written to ServiceLog for later inspection.
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      PowerShellParams, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      PowerShellParams, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
       RaiseException('Could not start PowerShell to configure the AirMesh Server service.');
     if ResultCode <> 0 then
-      RaiseException('AirMesh Server service configuration failed. Review the installer log and try again.');
+      RaiseException('AirMesh Server service configuration failed (PowerShell exit code ' +
+        IntToStr(ResultCode) + ').' + #13#10#13#10 +
+        'The dashboard and server files were installed. Details were written to:' + #13#10 +
+        ServiceLog + #13#10#13#10 +
+        'You can also open "AirMesh Server" from the Start Menu and press "Start Service", ' +
+        'or start the "AirMesh Server" service from Services (services.msc).');
   end;
 end;

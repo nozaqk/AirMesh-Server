@@ -75,3 +75,60 @@ test("Cross-platform service recovery, IPC diagnostics, and bundle alignment are
   assert.match(releaseYml, /stage-qt-runtime\.sh/);
   assert.match(releaseYml, /--latest/);
 });
+
+test("installer preserves the service script's diagnostics instead of discarding them", () => {
+  const iss = read("packaging/windows/airmesh-server.iss");
+  // A failure must point at a real log file, not a fictional "installer log".
+  assert.match(iss, /ServiceLog := ExpandConstant\('\{commonappdata\}\\AirMeshServer\\service-logs\\install-service\.log'\)/);
+  assert.match(iss, /-LogPath "' \+ ServiceLog \+ '"/);
+  // Do not hide PowerShell: its transcript explains any service configuration failure.
+  assert.match(iss, /SW_SHOWNORMAL, ewWaitUntilTerminated/);
+  // The stop pre-step may stay hidden; the service configuration step must not.
+  const postInstallBlock = iss.slice(iss.indexOf("ServiceLog :="));
+  assert.doesNotMatch(postInstallBlock, /SW_HIDE/);
+  assert.match(iss, /IntToStr\(ResultCode\)/);
+  assert.match(iss, /SetupLogging=yes/);
+});
+
+test("service script logs every step and never exits nonzero without a reason", () => {
+  const script = read("packaging/windows/install-service.ps1");
+  assert.match(script, /\[string\]\$LogPath = ""/);
+  assert.match(script, /function Write-Diag/);
+  assert.match(script, /function Test-Elevated/);
+  // The action switch must run inside a try/catch that records the failure.
+  assert.match(script, /try \{\s*switch \(\$Action\)/);
+  assert.match(script, /catch \{\s*Write-Diag "FAILED: /);
+  assert.match(script, /exit 1/);
+});
+
+test("reinstalling an already-registered service waits out SCM marked-for-deletion", () => {
+  const script = read("packaging/windows/install-service.ps1");
+  assert.match(script, /ERROR_SERVICE_MARKED_FOR_DELETE|marked for deletion/);
+  assert.match(script, /sc\.exe query \$ServiceName/);
+  // Both the service object and the SCM record must be gone before re-creating it.
+  assert.match(script, /\$serviceGone/);
+  assert.match(script, /\$recordGone/);
+});
+
+test("desktop Start Service repairs a registered service that will not start", () => {
+  const cpp = read("desktop/src/ServiceController.cpp");
+  // Must not only self-heal when the service is absent.
+  assert.match(cpp, /runInstallScript\(installScript, installRoot, outputMessage, &startOutput\)/);
+  assert.match(cpp, /if \(started && waitForLocalIpc/);
+  assert.match(cpp, /bool ServiceController::waitForLocalIpc/);
+  assert.match(cpp, /connectToServer\(QStringLiteral\("airmesh-server-admin"\)\)/);
+});
+
+test("desktop start uses a timeout long enough for a service reinstall", () => {
+  const cpp = read("desktop/src/ServiceController.cpp");
+  const header = read("desktop/src/ServiceController.h");
+  assert.match(header, /int timeoutMs = 30000/);
+  assert.match(cpp, /180000/);
+});
+
+test("dashboard log panel reads the installer's own service transcript", () => {
+  const cpp = read("desktop/src/ServiceController.cpp");
+  assert.match(cpp, /install-service\.log/);
+  // The empty state must list every path that was checked.
+  assert.match(cpp, /message\.append\(QStringLiteral\("  %1"\)/);
+});
