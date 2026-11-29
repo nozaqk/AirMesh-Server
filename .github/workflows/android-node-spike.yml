@@ -49,7 +49,8 @@ jobs:
             --dest-os=android \
             --without-inspector \
             --without-intl \
-            --cross-compiling
+            --cross-compiling \
+            --android-ndk-path="$ANDROID_NDK_HOME"
 
       - name: Build
         working-directory: node-src
