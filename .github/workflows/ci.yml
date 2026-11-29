@@ -198,6 +198,10 @@ jobs:
             }
             $body += '```'
             Add-Content -LiteralPath $summaryPath -Value ($body -join "`n")
+            # Annotations are always retrievable through the API, unlike job logs.
+            $annotation = ($body -join " ") -replace "`r|`n", " "
+            if ($annotation.Length -gt 60000) { $annotation = $annotation.Substring(0, 60000) }
+            Write-Host "::error file=packaging/windows/install-service.ps1::$annotation"
             throw
           } finally {
             & $installScript -Action uninstall -InstallDir $stage -DataDir $dataDir

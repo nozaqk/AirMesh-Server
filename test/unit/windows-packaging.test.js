@@ -140,6 +140,46 @@ test("service diagnostics never fail the script they are diagnosing", () => {
   assert.match(tailFn, /try \{/);
   assert.match(tailFn, /could not read this log/);
   const diagFn = script.slice(script.indexOf("function Write-ServiceFailureDiagnostics"), script.indexOf("function Remove-ExistingService"));
-  assert.match(diagFn, /sc qc failed/);
-  assert.match(diagFn, /sc query failed/);
+  assert.match(diagFn, /sc\.exe diagnostics unavailable/);
+  // Never let a failing sc.exe query terminate the diagnostics.
+  assert.match(diagFn, /\$ErrorActionPreference = "SilentlyContinue"/);
+});
+
+test("service script never pipes native stderr under ErrorActionPreference=Stop", () => {
+  const script = read("packaging/windows/install-service.ps1");
+  // PowerShell 5.1 turns 'native 2>&1' into a terminating NativeCommandError when
+  // $ErrorActionPreference is 'Stop'. "Service does not exist" is expected output in
+  // the removal wait, so that pattern would always throw instead of reporting "gone".
+  const code = script
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("#"))
+    .join("\n");
+  assert.doesNotMatch(code, /&\s*sc\.exe[^\n]*2>&1/);
+  assert.match(script, /function Test-ServiceRecordPresent/);
+  assert.match(script, /& sc\.exe query \$ServiceName \*> \$null/);
+  assert.match(script, /\$recordGone = -not \(Test-ServiceRecordPresent\)/);
+});
+
+test("upgrade keeps data-directory ACLs intact for a service that is still holding logs", () => {
+  const script = read("packaging/windows/install-service.ps1");
+  const aclBlock = script.slice(script.indexOf("Restrict the database"), script.indexOf("function Wait-ServiceAndIpcReady"));
+  // Grant before removing inheritance: a single /inheritance:r ... /T /C pass strips
+  // inherited access from a locked log file and then cannot add the grant, leaving the
+  // file inaccessible to LocalSystem itself (WIN32_EXIT_CODE 1064 + access-denied logs).
+  const grantIndex = aclBlock.indexOf('"/grant:r"');
+  const inheritIndex = aclBlock.indexOf('"/inheritance:r"');
+  assert.ok(grantIndex >= 0 && inheritIndex >= 0);
+  assert.ok(grantIndex < inheritIndex, "explicit grant must be applied before inheritance is removed");
+  // native stderr must not be able to terminate the script
+  assert.match(script, /function Invoke-Icacls/);
+  // The only direct icacls invocation must be the guarded one inside Invoke-Icacls.
+  const directCalls = (script.match(/& icacls\.exe/g) || []).length;
+  assert.equal(directCalls, 1, "icacls must only be called through Invoke-Icacls");
+  assert.match(script, /\$null = & icacls\.exe @Arguments \*>&1/);
+});
+
+test("service diagnostics fall back to the event log when files are unreadable", () => {
+  const script = read("packaging/windows/install-service.ps1");
+  assert.match(script, /Get-WinEvent -FilterHashtable/);
+  assert.match(script, /ProviderName = "Service Control Manager"/);
 });
