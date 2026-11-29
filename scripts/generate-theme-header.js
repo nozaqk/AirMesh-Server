@@ -10,8 +10,11 @@
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
+// fileURLToPath, not new URL(...).pathname: on Windows the latter yields "/D:/a/..." and
+// resolve() then produces "D:\D:\a\..." which does not exist.
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = resolve(root, "desktop/qml/theme.js");
 const outputPath = resolve(root, "desktop/build/generated/ThemeTokens.h");
 

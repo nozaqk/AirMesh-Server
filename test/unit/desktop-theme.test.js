@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,4 +54,29 @@ test("release packaging launches the shipped binary before publishing", () => {
   const selfTests = release.match(/--self-test/g) || [];
   assert.ok(selfTests.length >= 3, `expected a self-test per platform, found ${selfTests.length}`);
   assert.match(release, /all screens loaded from the bundled resources/);
+});
+
+test("every QML file is registered in the Qt QML module", () => {
+  const cmake = readFileSync(join(root, "desktop", "CMakeLists.txt"), "utf8");
+  const moduleBlock = cmake.slice(cmake.indexOf("qt_add_qml_module"), cmake.indexOf("qt_add_resources"));
+  const registered = new Set(
+    [...moduleBlock.matchAll(/qml\/[\w./-]+\.qml/g)].map((m) => m[0])
+  );
+
+  const walk = (dir) => {
+    const out = [];
+    for (const entry of readdirSync(join(root, "desktop", "qml", dir), { withFileTypes: true })) {
+      const rel = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) out.push(...walk(rel));
+      else if (entry.name.endsWith(".qml")) out.push(`qml/${rel}`);
+    }
+    return out;
+  };
+  const onDisk = walk("");
+
+  // A component that exists but is not in the module is simply absent at runtime, which
+  // makes the screen that uses it fail to load - exactly the blank-window failure.
+  const missing = onDisk.filter((f) => !registered.has(f));
+  assert.deepEqual(missing, [], `QML files missing from the module: ${missing.join(", ")}`);
+  assert.ok(registered.size >= onDisk.length);
 });

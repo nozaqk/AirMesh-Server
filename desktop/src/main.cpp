@@ -128,8 +128,12 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    // Optional native system tray menu when desktop environment supports system tray icons.
-    if (QSystemTrayIcon::isSystemTrayAvailable() && !engine.rootObjects().isEmpty()) {
+    // Optional native system tray menu when the desktop environment supports tray icons.
+    // Skipped entirely under --self-test and in offscreen/CI runs.
+    const bool trayWanted = QSystemTrayIcon::isSystemTrayAvailable()
+                            && !engine.rootObjects().isEmpty()
+                            && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM");
+    if (trayWanted) {
         auto *mainWindow = qobject_cast<QWindow *>(engine.rootObjects().first());
         auto *tray = new QSystemTrayIcon(&app);
         QIcon trayIcon = app.windowIcon();
