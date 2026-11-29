@@ -8,6 +8,11 @@
 #include <QSystemTrayIcon>
 #include <QWindow>
 
+#include <QQmlEngine>
+
+#include <QFile>
+#include <QTextStream>
+
 #include "DashboardBackend.h"
 
 int main(int argc, char *argv[]) {
@@ -29,6 +34,15 @@ int main(int argc, char *argv[]) {
     DashboardBackend backend;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
+
+    // Design tokens. Registered as a context property rather than a QML singleton so the
+    // theme is available before any component is created.
+    QQmlComponent themeComponent(&engine, QUrl(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/theme.js")));
+    if (themeComponent.isReady()) {
+        if (QObject *theme = themeComponent.create()) {
+            engine.rootContext()->setContextProperty(QStringLiteral("theme"), theme);
+        }
+    }
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/Main.qml"));
     QObject::connect(

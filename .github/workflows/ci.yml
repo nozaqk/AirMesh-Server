@@ -273,8 +273,36 @@ jobs:
           target: ${{ matrix.qt_target }}
           arch: ${{ matrix.qt_arch }}
 
+      - name: Check QML syntax
+        shell: bash
+        run: |
+          set -o pipefail
+          files=$(ls desktop/qml/*.qml desktop/qml/components/*.qml desktop/qml/views/*.qml)
+          qmllint --version
+          # Unresolved context properties (`theme`, `backend`) are provided at runtime and
+          # are not lint failures, so only syntax errors are fatal here.
+          output=$(qmllint $files 2>&1 || true)
+          echo "$output"
+          if echo "$output" | grep -qiE "syntax error|expected token|unexpected token|expected a"; then
+            echo "::error::QML syntax error detected"
+            exit 1
+          fi
+
       - name: Configure Qt 6 Desktop Application
-        run: cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
+          -DAIRMESH_BUILD_QML_SMOKE=ON
 
       - name: Compile Qt 6 Desktop Application
         run: cmake --build desktop/build --config Release
+
+      - name: Load every QML screen offscreen
+        shell: bash
+        run: |
+          exe=$(find desktop/build -name "airmesh-qml-smoke*" -type f | head -1)
+          echo "running $exe"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            QT_QPA_PLATFORM=offscreen "$exe"
+          else
+            "$exe"
+          fi

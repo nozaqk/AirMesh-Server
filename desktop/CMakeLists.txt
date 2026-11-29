@@ -40,6 +40,7 @@ qt_add_qml_module(airmesh-server-desktop
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/theme.js
         qml/FirstRunSetupDialog.qml
         qml/components/StatCard.qml
         qml/components/StatusBadge.qml
@@ -85,6 +86,25 @@ target_link_libraries(airmesh-server-desktop PRIVATE
     Qt6::QuickControls2
     Qt6::Network
 )
+
+# Headless QML smoke test: instantiates every screen against a stub backend so a broken
+# binding fails CI rather than shipping. Built only when the toolchain is available.
+option(AIRMESH_BUILD_QML_SMOKE "Build the offscreen QML smoke test" OFF)
+
+if(AIRMESH_BUILD_QML_SMOKE)
+    qt_add_executable(airmesh-qml-smoke
+        tests/qml_smoke_main.cpp
+    )
+    set_target_properties(airmesh-qml-smoke PROPERTIES AUTOMOC ON)
+    target_link_libraries(airmesh-qml-smoke PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Quick
+        Qt6::QuickControls2
+    )
+    # Reuse the app's QML module so the test loads the same resource URLs.
+    add_dependencies(airmesh-qml-smoke airmesh-server-desktop)
+endif()
 
 install(TARGETS airmesh-server-desktop
     BUNDLE DESTINATION .

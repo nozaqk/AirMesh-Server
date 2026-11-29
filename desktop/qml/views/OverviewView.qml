@@ -27,13 +27,13 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: root.availableWidth - 32
-        x: 16
-        y: 16
+        width: root.availableWidth - 2 * theme.gutter
+        x: theme.gutter
+        y: theme.gutter
         spacing: 16
 
         SectionHeader {
-            title: "Server Overview"
+            title: "Overview"
             subtitle: "Server ID: " + (server.serverId || "--") + "  |  Mode: " + (server.deploymentMode || "--") + " / " + (server.networkMode || "--")
         }
 
@@ -48,28 +48,32 @@ ScrollView {
                 title: "Registered Nodes"
                 value: String(nodesStats.total || 0)
                 subtitle: "Online: " + (nodesStats.onlineWebsocket || 0) + "  Offline: " + (nodesStats.offlineWebsocket || 0)
-                accentColor: "#38bdf8"
+                accentColor: theme.accent
+                iconName: "nodes"
             }
             StatCard {
                 Layout.fillWidth: true
                 title: "Active Devices"
                 value: String(devStats.active || 0)
                 subtitle: "Total: " + (devStats.total || 0) + "  Revoked: " + (devStats.revoked || 0)
-                accentColor: "#3fb950"
+                accentColor: theme.success
+                iconName: "devices"
             }
             StatCard {
                 Layout.fillWidth: true
                 title: "Active Sessions"
                 value: String(sessStats.active || 0)
                 subtitle: "Expired: " + (sessStats.expired || 0) + "  Revoked: " + (sessStats.revoked || 0)
-                accentColor: "#a371f7"
+                accentColor: theme.purple
+                iconName: "security"
             }
             StatCard {
                 Layout.fillWidth: true
                 title: "Server Uptime"
                 value: Math.floor((metrics.uptimeSeconds || 0) / 60) + "m"
                 subtitle: (metrics.uptimeSeconds || 0) + "s  |  PID " + (procStats.pid || "--")
-                accentColor: "#f0883e"
+                accentColor: theme.warning
+                iconName: "server"
             }
         }
 
@@ -84,40 +88,55 @@ ScrollView {
                 title: "CPU & Memory"
                 value: (procStats.cpuPercent || 0) + "% CPU"
                 subtitle: "Process RSS: " + fmtBytes(procStats.rssBytes) + " / Host Free: " + fmtBytes(hostStats.freeMemoryBytes)
-                accentColor: "#58a6ff"
+                accentColor: theme.accent
+                iconName: "overview"
             }
             StatCard {
                 Layout.fillWidth: true
                 title: "Managed Storage"
                 value: fmtBytes(storageStats.totalManagedBytes)
                 subtitle: "DB: " + fmtBytes(storageStats.databaseBytes) + "  Media: " + fmtBytes(storageStats.mediaBytes) + "  Backups: " + fmtBytes(storageStats.backupBytes)
-                accentColor: "#d29922"
+                accentColor: theme.warning
+                iconName: "backups"
             }
             StatCard {
                 Layout.fillWidth: true
                 title: "Application Traffic"
                 value: fmtBytes(trafficStats.appRxBytesPerSec) + "/s ↓"
                 subtitle: "Out: " + fmtBytes(trafficStats.appTxBytesPerSec) + "/s ↑  |  Total RX: " + fmtBytes(trafficStats.appRxBytes) + "  TX: " + fmtBytes(trafficStats.appTxBytes)
-                accentColor: "#3fb950"
+                accentColor: theme.success
+                iconName: "network"
             }
         }
 
         Rectangle {
             visible: Boolean(server.tlsWarning)
             Layout.fillWidth: true
-            color: "#3b2c0c"
-            border.color: "#d29922"
-            radius: 8
-            implicitHeight: tlsWarnText.implicitHeight + 20
+            color: theme.warningSoft
+            border.width: 1
+            border.color: "#4A3A12"
+            radius: theme.radiusMd
+            implicitHeight: tlsWarnText.implicitHeight + 24
 
-            Text {
-                id: tlsWarnText
+            RowLayout {
                 anchors.fill: parent
-                anchors.margins: 10
-                text: "Transport Notice: " + (server.tlsWarning || "")
-                color: "#f0c674"
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
+                anchors.margins: 12
+                spacing: 10
+                Icon {
+                    name: "shield-alert"
+                    size: 16
+                    color: theme.warning
+                    Layout.alignment: Qt.AlignTop
+                }
+                Text {
+                    id: tlsWarnText
+                    text: server.tlsWarning || ""
+                    color: "#E3B341"
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    lineHeight: 1.35
+                    Layout.fillWidth: true
+                }
             }
         }
     }

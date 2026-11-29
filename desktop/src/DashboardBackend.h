@@ -87,6 +87,7 @@ public:
     Q_INVOKABLE void logoutAdmin();
 
     // Dashboard Refresh & Domain Actions
+    Q_INVOKABLE void dismissMessages();
     Q_INVOKABLE void refreshAll();
     Q_INVOKABLE void refreshNodes(const QString &search = QString());
     Q_INVOKABLE void setNodeStatus(const QString &nodeId, const QString &status, const QString &reason = QString());

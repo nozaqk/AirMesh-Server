@@ -13,9 +13,9 @@ ScrollView {
     readonly property var ev24: sec.securityEvents24h || {}
 
     ColumnLayout {
-        width: root.availableWidth - 32
-        x: 16
-        y: 16
+        width: root.availableWidth - 2 * theme.gutter
+        x: theme.gutter
+        y: theme.gutter
         spacing: 16
 
         SectionHeader {
@@ -33,43 +33,72 @@ ScrollView {
                 title: "TLS Transport"
                 value: tls.enabled ? "HTTPS / WSS" : "HTTP (LAN Only)"
                 subtitle: tls.enabled ? ("Expires in " + (cert.daysRemaining || 0) + " days") : "Configure AIRMESH_TLS_CERT & KEY"
-                accentColor: tls.enabled ? "#3fb950" : "#d29922"
+                accentColor: tls.enabled ? theme.success : theme.warning
+                iconName: "lock"
             }
             StatCard {
                 Layout.fillWidth: true
                 title: "Auth Failures (24h)"
                 value: String(ev24.failures || 0)
                 subtitle: "Denied: " + (ev24.denied || 0) + "  Rate-limited: " + (ev24.rateLimited || 0)
-                accentColor: (ev24.denied || 0) > 0 ? "#f85149" : "#3fb950"
+                accentColor: (ev24.denied || 0) > 0 ? theme.danger : theme.success
+                iconName: "shield-alert"
             }
             StatCard {
                 Layout.fillWidth: true
                 title: "Admin IPC Boundary"
                 value: "Local Only"
                 subtitle: "Unix socket 0600 / Named pipe (No Web Admin)"
-                accentColor: "#58a6ff"
+                accentColor: theme.accent
+                iconName: "server"
             }
         }
 
         Rectangle {
             Layout.fillWidth: true
-            color: "#161b22"
-            border.color: "#30363d"
-            radius: 8
-            implicitHeight: certCol.implicitHeight + 24
+            color: theme.surface
+            border.width: 1
+            border.color: theme.border
+            radius: theme.radiusMd
+            implicitHeight: certCol.implicitHeight + 32
 
             ColumnLayout {
                 id: certCol
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
-                Text { text: "TLS Certificate Pinning Fingerprint (SHA-256)"; color: "#f0f6fc"; font.weight: Font.Bold }
-                Text {
-                    text: cert.fingerprint256 || "TLS not configured"
-                    color: "#58a6ff"
-                    font.family: "monospace"
-                    wrapMode: Text.WrapAnywhere
+                anchors.margins: 16
+                spacing: 8
+
+                RowLayout {
+                    spacing: 8
+                    Icon { name: "lock"; size: 15; color: theme.textSecondary }
+                    Text {
+                        text: "TLS certificate pinning fingerprint (SHA-256)"
+                        color: theme.textPrimary
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+
+                Rectangle {
                     Layout.fillWidth: true
+                    Layout.topMargin: 2
+                    implicitHeight: fingerprintText.implicitHeight + 20
+                    color: theme.bg
+                    radius: theme.radiusSm
+                    border.width: 1
+                    border.color: theme.border
+
+                    Text {
+                        id: fingerprintText
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        text: cert.fingerprint256 || "TLS not configured"
+                        color: cert.fingerprint256 ? theme.accent : theme.textMuted
+                        font.family: "monospace"
+                        font.pixelSize: 11
+                        wrapMode: Text.WrapAnywhere
+                    }
                 }
             }
         }
