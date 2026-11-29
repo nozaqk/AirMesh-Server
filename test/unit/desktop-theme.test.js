@@ -53,7 +53,9 @@ test("release packaging launches the shipped binary before publishing", () => {
   // Publishing a UI that cannot open its own window is what this guards against.
   const selfTests = release.match(/--self-test/g) || [];
   assert.ok(selfTests.length >= 3, `expected a self-test per platform, found ${selfTests.length}`);
-  assert.match(release, /all screens loaded from the bundled resources/);
+  // The verdict is the report file the binary writes; see the next test for why.
+  assert.match(release, /airmesh-selftest\.log/);
+  assert.match(release, /self-test: PASS/);
 });
 
 test("self-test verdict comes from a report file, not stdout", () => {
