@@ -88,6 +88,11 @@ export class AdminIpcServer {
 
   _handleClient(socket) {
     let buffer = "";
+    // Credential established by `admin.login` on this connection. The Server runs on
+    // the same machine, so a successful login on a local authenticated channel may be
+    // used by the immediately following request (e.g. the mandatory first-run password
+    // change) without the client having to hold or replay the token.
+    const connectionState = { sessionToken: null };
 
     socket.on("data", async (chunk) => {
       buffer += chunk.toString("utf8");
@@ -104,7 +109,7 @@ export class AdminIpcServer {
         const line = buffer.slice(0, nlIndex).trim();
         buffer = buffer.slice(nlIndex + 1);
         if (!line) continue;
-        const response = await this._processLine(line);
+        const response = await this._processLine(line, connectionState);
         if (!socket.destroyed) {
           socket.write(`${JSON.stringify(response)}\n`);
         }
@@ -112,7 +117,7 @@ export class AdminIpcServer {
     });
   }
 
-  async _processLine(line) {
+  async _processLine(line, connectionState = null) {
     let req;
     try {
       req = JSON.parse(line);
@@ -123,7 +128,12 @@ export class AdminIpcServer {
     const id = req?.id ?? null;
     const method = req?.method;
     const params = req?.params && typeof req.params === "object" ? req.params : {};
-    const authToken = req?.authToken || null;
+    // Canonical location is the JSON-RPC envelope. `params.authToken` is also accepted
+    // so older clients that nested the credential do not fail with "authentication
+    // required"; it is stripped before the method sees its parameters.
+    const authToken =
+      req?.authToken || params.authToken || connectionState?.sessionToken || null;
+    delete params.authToken;
 
     if (typeof method !== "string") {
       return { jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid JSON-RPC request." } };
@@ -131,6 +141,12 @@ export class AdminIpcServer {
 
     try {
       const result = await this._dispatch(method, params, authToken);
+      if (method === "admin.login" && connectionState) {
+        connectionState.sessionToken = result?.token || null;
+      }
+      if (method === "admin.logout" && connectionState) {
+        connectionState.sessionToken = null;
+      }
       return { jsonrpc: "2.0", id, result };
     } catch (err) {
       return {

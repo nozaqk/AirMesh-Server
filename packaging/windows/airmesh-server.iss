@@ -41,15 +41,31 @@ Name: "{autodesktop}\AirMesh Server"; Filename: "{app}\desktop\airmesh-server-de
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut for AirMesh Server"; GroupDescription: "Additional shortcuts:"
+Name: "startup"; Description: "Start AirMesh Server automatically after you sign in (recommended)"; GroupDescription: "Startup:"
 Name: "installservice"; Description: "Install and start AirMesh Server background Windows Service"; GroupDescription: "Background service:"
 
 [Run]
 Filename: "{app}\desktop\airmesh-server-desktop.exe"; Description: "Launch AirMesh Server"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'AirMeshServerDashboard' -ErrorAction SilentlyContinue"""; Flags: runhidden waituntilterminated
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\packaging\windows\install-service.ps1"" -Action uninstall -InstallDir ""{app}"""; Flags: runhidden waituntilterminated
 
 [Code]
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  RunValueName = 'AirMeshServerDashboard';
+
+procedure SetAutoStartPath(const AppPath: String);
+begin
+  RegWriteStringValue(HKCU, RunKey, RunValueName, AppPath);
+end;
+
+procedure RemoveAutoStart();
+begin
+  RegDeleteValue(HKCU, RunKey, RunValueName);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
@@ -57,6 +73,14 @@ var
   PowerShellParams: string;
   StopLog: string;
 begin
+  if CurStep = ssPostInstall then
+  begin
+    if WizardIsTaskSelected('startup') then
+      SetAutoStartPath(ExpandConstant('{app}\desktop\airmesh-server-desktop.exe'))
+    else
+      RemoveAutoStart();
+  end;
+
   if CurStep = ssInstall then
   begin
     // Stop the previous service before Inno Setup replaces the wrapper executable.
