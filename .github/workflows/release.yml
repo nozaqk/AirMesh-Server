@@ -107,14 +107,18 @@ jobs:
         run: |
           # Run the packaged app against the bundled Qt runtime. This is the check that was
           # missing when a resource-loading regression shipped a binary that opened no window.
+          report=dist/stage-linux/desktop/airmesh-selftest.log
+          rm -f "$report"
           out=$(QT_QPA_PLATFORM=offscreen dist/stage-linux/desktop/airmesh-server-desktop --self-test 2>&1 || true)
           echo "$out"
-          if ! echo "$out" | grep -q "all screens loaded from the bundled resources"; then
+          if [ -f "$report" ]; then cat "$report"; fi
+          if ! grep -q "self-test: PASS" "$report" 2>/dev/null; then
             # Guarded: a grep with no match would otherwise fail the step under bash -e.
-            msg=$(echo "$out" | grep -iE "fail|error|not a type|cannot" | sed -n 1,10p | tr '\n' ' ' | sed 's/%/%25/g' || true)
-            echo "::error file=desktop/src/main.cpp::Linux self-test failed: ${msg:-no output captured}"
+            msg=$({ cat "$report" 2>/dev/null; echo "$out"; } | grep -iE "fail|error|not a type|cannot" | sed -n 1,10p | tr '\n' ' ' | sed 's/%/%25/g' || true)
+            echo "::error file=desktop/src/main.cpp::Linux self-test failed: ${msg:-no report and no output}"
             exit 1
           fi
+          rm -f "$report"
 
       - name: Build DEB package
         run: |
@@ -204,20 +208,28 @@ jobs:
         run: |
           # Run the *packaged* binary, not the build tree: this is the only check that
           # proves the shipped exe can construct its UI with the deployed Qt runtime.
-          # A missing theme/QML resource used to abort silently with no window.
+          # It is GUI-subsystem, so it has no console and `& $exe` does not block:
+          # the verdict is the report file it writes, and we wait for the process.
           $exe = "dist\stage-windows\desktop\airmesh-server-desktop.exe"
           if (-not (Test-Path $exe)) { throw "Staged desktop executable is missing." }
-          $out = & $exe --self-test 2>&1 | Out-String
-          Write-Host $out
-          if ($LASTEXITCODE -ne 0) {
-            $msg = ($out -split "`n" | Select-String -Pattern "FAIL|error|failed" | Select-Object -First 10) -join " "
+          $report = "dist\stage-windows\desktop\airmesh-selftest.log"
+          if (Test-Path $report) { Remove-Item $report -Force }
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--self-test" -NoNewWindow -Wait -PassThru
+          Write-Host "self-test exit code: $($proc.ExitCode)"
+          if (-not (Test-Path $report)) {
+            Write-Host "::error file=desktop/src/main.cpp::Self-test wrote no report (exit $($proc.ExitCode)); the packaged app could not load a screen."
+            exit 1
+          }
+          $body = Get-Content $report -Raw
+          Write-Host $body
+          if ($body -notmatch "self-test: PASS") {
+            $msg = ($body -split "`n" | Select-String -Pattern "FAIL|not a type|cannot" | Select-Object -First 10) -join " | "
             $msg = $msg.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
             Write-Host "::error file=desktop/src/main.cpp::Windows self-test failed: $msg"
-            throw "Staged desktop app failed its self-test (exit $LASTEXITCODE)."
+            exit 1
           }
-          if ($out -notmatch "all screens loaded from the bundled resources") {
-            throw "Self-test did not report a successful screen load."
-          }
+          Remove-Item $report -Force
 
       - name: Build Inno Setup Installer EXE
         shell: pwsh
