@@ -17,7 +17,6 @@ ApplicationWindow {
     property int currentTab: 0
     // Set only by the --screenshot review mode; -1 means "no override".
     property int previewTabIndex: typeof previewTab !== "undefined" ? previewTab : -1
-    property bool previewMode: typeof previewMode !== "undefined" ? previewMode : false
 
     Component.onCompleted: {
         if (previewTabIndex >= 0) currentTab = previewTabIndex
@@ -50,7 +49,7 @@ ApplicationWindow {
         anchors.fill: parent
         // Screenshot review of the dashboard itself must not need real credentials; the
         // login gate is captured by pointing the screenshot at tab 0 with auth off.
-        visible: !backend.authenticated && !win.previewMode
+        visible: !backend.authenticated && (win.previewTabIndex < 0)
     }
 
     Dialog {

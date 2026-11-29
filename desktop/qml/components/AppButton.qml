@@ -22,7 +22,9 @@ Button {
     opacity: enabled ? 1.0 : 0.45
 
     readonly property color fillColor: {
-        if (variant === "primary") return root.down ? theme.accentDeep : (root.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+        // Primary actions use the brand mint so buttons match the app mark. Text on it is
+        // near-black: white on mint fails contrast badly.
+        if (variant === "primary") return root.down ? theme.brandDeep : (root.hovered ? Qt.lighter(theme.brand, 1.06) : theme.brand)
         if (variant === "danger") return root.down ? "#B4291F" : (root.hovered ? "#DA3D33" : theme.danger)
         if (variant === "success") return root.down ? "#237A33" : (root.hovered ? "#2FAC4C" : theme.success)
         if (variant === "ghost") return root.down ? theme.surfaceHover : (root.hovered ? theme.surfaceHover : "transparent")
@@ -34,7 +36,8 @@ Button {
         return theme.borderStrong
     }
     readonly property color labelColor: {
-        if (variant === "primary" || variant === "danger" || variant === "success") return "#FFFFFF"
+        if (variant === "primary") return "#04231A"
+        if (variant === "danger" || variant === "success") return "#FFFFFF"
         if (variant === "ghost") return root.hovered ? theme.textPrimary : theme.textSecondary
         return theme.textPrimary
     }

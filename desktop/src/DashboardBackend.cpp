@@ -187,6 +187,76 @@ void DashboardBackend::dismissMessages() {
     setNotice(QString());
 }
 
+void DashboardBackend::loadDemoState() {
+    m_authenticated = true;
+    m_initialized = true;
+    m_serviceReachable = true;
+    m_osServiceStatus = QStringLiteral("Running (automatic)");
+    m_adminUsername = QStringLiteral("AirMesh.Bit");
+
+    m_overview = QVariantMap{
+        {QStringLiteral("serverId"), QStringLiteral("srv_cf89202a148a41a392aabff35ec88120")},
+        {QStringLiteral("mode"), QStringLiteral("self-hosted / lan")},
+        {QStringLiteral("nodesTotal"), 3}, {QStringLiteral("nodesOnline"), 2},
+        {QStringLiteral("nodesOffline"), 1},
+        {QStringLiteral("devicesTotal"), 4}, {QStringLiteral("devicesRevoked"), 0},
+        {QStringLiteral("sessionsTotal"), 2}, {QStringLiteral("sessionsExpired"), 0},
+        {QStringLiteral("uptimeSeconds"), 3725}, {QStringLiteral("pid"), 12544},
+        {QStringLiteral("cpuPercent"), 1.88}, {QStringLiteral("rssMb"), 57.5},
+        {QStringLiteral("hostFreeGb"), 1.3}, {QStringLiteral("storageMb"), 2.1},
+        {QStringLiteral("dbMb"), 1.2}, {QStringLiteral("mediaMb"), 0.0},
+        {QStringLiteral("backupsKb"), 982.2},
+        {QStringLiteral("rxBps"), 184320}, {QStringLiteral("txBps"), 43200},
+        {QStringLiteral("tlsEnabled"), false}
+    };
+
+    m_networkInfo = QVariantMap{
+        {QStringLiteral("hotspot"), QVariantMap{
+            {QStringLiteral("status"), QVariantMap{
+                {QStringLiteral("active"), false},
+                {QStringLiteral("ssid"), QStringLiteral("AirMesh-Local")}}},
+            {QStringLiteral("capability"), QVariantMap{
+                {QStringLiteral("supported"), true},
+                {QStringLiteral("adapter"), QStringLiteral("windows-winrt-tethering")},
+                {QStringLiteral("winrtCapability"), QStringLiteral("Enabled")},
+                {QStringLiteral("hotspotState"), QStringLiteral("Off")},
+                {QStringLiteral("autoStart"), true},
+                {QStringLiteral("requiresElevation"), true},
+                {QStringLiteral("permissionNote"),
+                 QStringLiteral("Windows will ask once for elevation the first time AirMesh starts the hotspot.")}}}
+        }},
+        {QStringLiteral("interfaces"), QVariantMap{
+            {QStringLiteral("recommendedLanUrls"), QVariantList{
+                QVariantMap{{QStringLiteral("interface"), QStringLiteral("Ethernet")},
+                            {QStringLiteral("url"), QStringLiteral("http://10.11.10.29:8787")},
+                            {QStringLiteral("interfaceKind"), QStringLiteral("LAN")}},
+                QVariantMap{{QStringLiteral("interface"), QStringLiteral("Wi-Fi hotspot")},
+                            {QStringLiteral("url"), QStringLiteral("http://192.168.137.1:8787")},
+                            {QStringLiteral("interfaceKind"), QStringLiteral("HOTSPOT")}},
+                QVariantMap{{QStringLiteral("interface"), QStringLiteral("Local Area Connection* 8")},
+                            {QStringLiteral("url"), QStringLiteral("http://192.168.191.1:8787")},
+                            {QStringLiteral("interfaceKind"), QStringLiteral("LAN")}}}},
+            {QStringLiteral("publicExposureWarning"), QVariant()}}}
+    };
+
+    m_securityInfo = QVariantMap{
+        {QStringLiteral("tlsEnabled"), false},
+        {QStringLiteral("sessionsActive"), 2}};
+    m_databaseStatus = QVariantMap{
+        {QStringLiteral("sizeMb"), 1.2},
+        {QStringLiteral("backups"), 1}};
+    m_serverConfig = QVariantMap{
+        {QStringLiteral("port"), 8787},
+        {QStringLiteral("host"), QStringLiteral("0.0.0.0")},
+        {QStringLiteral("mode"), QStringLiteral("lan")}};
+    m_updateStatus = QVariantMap{
+        {QStringLiteral("currentVersion"), QStringLiteral("1.3.6")},
+        {QStringLiteral("latestVersion"), QStringLiteral("1.3.6")},
+        {QStringLiteral("updateAvailable"), false}};
+    emit stateChanged();
+    emit dataChanged();
+}
+
 void DashboardBackend::refreshAll() {
     if (!m_authenticated) {
         checkServerStatus();

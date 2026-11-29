@@ -157,21 +157,30 @@ int main(int argc, char *argv[]) {
         if (tabFlag >= 0 && tabFlag + 1 < args.size()) {
             engine.rootContext()->setContextProperty(QStringLiteral("previewTab"),
                                                      args.at(tabFlag + 1).toInt());
+            // A dashboard shot needs data; without it every screen renders its empty state
+            // and the review tells you nothing about layout.
+            backend.loadDemoState();
         } else {
             engine.rootContext()->setContextProperty(QStringLiteral("previewTab"), -1);
         }
-        engine.rootContext()->setContextProperty(QStringLiteral("previewMode"), true);
         engine.load(url);
         if (engine.rootObjects().isEmpty()) {
             qCritical("screenshot: window creation failed");
             return 1;
         }
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        QTimer::singleShot(1500, &app, [window, target]() {
+        if (window) {
+            // Offscreen surfaces still need a real size, and swapping tabs re-runs layout,
+            // so wait for a frame after the switch before grabbing.
+            window->resize(1360, 880);
+            window->show();
+        }
+        QTimer::singleShot(2200, &app, [window, target]() {
             if (!window) { QCoreApplication::exit(1); return; }
             const QImage image = window->grabWindow();
             const bool saved = image.save(target);
-            qInfo().noquote() << "screenshot" << (saved ? "written to" : "FAILED for") << target;
+            qInfo().noquote() << "screenshot" << (saved ? "written to" : "FAILED for")
+                              << target << image.size();
             QCoreApplication::exit(saved ? 0 : 1);
         });
         return app.exec();
