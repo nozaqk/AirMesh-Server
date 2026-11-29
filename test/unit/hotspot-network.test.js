@@ -251,3 +251,50 @@ test("Windows hotspot helpers ship with the app and are resolved from the instal
   assert.match(release, /start-hotspot\.ps1/);
   assert.match(release, /stop-hotspot\.ps1/);
 });
+
+test("the hotspot password survives in status until the hotspot stops", async () => {
+  // The generated password used to be returned once and then forgotten, so closing the
+  // notice bar left the operator locked out of their own network. The dashboard reads it
+  // back from status while broadcasting.
+  const mgr = new HotspotManager({
+    platform: "linux",
+    runCommand: async (cmd, args) => {
+      if (cmd === "nmcli" && args[0] === "--version") return { ok: true, stdout: "nmcli 1.44" };
+      if (cmd === "nmcli" && args.includes("status")) return { ok: true, stdout: "wlan0:wifi:disconnected\n" };
+      if (cmd === "iw") return { ok: true, stdout: "Supported interface modes:\n * AP\n" };
+      if (cmd === "nmcli") return { ok: true, stdout: "activated" };
+      return { ok: false, stderr: "" };
+    }
+  });
+
+  assert.equal(mgr.getStatus().passphrase, null, "nothing to show before start");
+
+  const started = await mgr.startHotspot({ ssid: "AirMesh-Lab" });
+  const pw = started.passphrase;
+  assert.ok(pw && pw.length >= 16);
+
+  // A fresh status read (what the dashboard polls) must still carry it.
+  assert.equal(mgr.getStatus().passphrase, pw, "password must be readable while broadcasting");
+  assert.equal(mgr.getStatus().ssid, "AirMesh-Lab");
+
+  await mgr.stopHotspot();
+  assert.equal(mgr.getStatus().passphrase, null, "password must not outlive the hotspot");
+
+  // An operator-supplied password is also reported back, not just generated ones.
+  const started2 = await mgr.startHotspot({ ssid: "AirMesh-Lab", passphrase: "correcthorsebattery" });
+  assert.equal(started2.passphrase, "correcthorsebattery");
+  assert.equal(mgr.getStatus().passphrase, "correcthorsebattery");
+});
+
+test("Network screen shows the join password while broadcasting", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { dirname, join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const qml = readFileSync(join(repo, "desktop", "qml", "views", "NetworkView.qml"), "utf8");
+
+  assert.match(qml, /hotspotState\.passphrase/, "must read the password from hotspot status");
+  assert.match(qml, /Join from a phone/, "must present the join details");
+  assert.match(qml, /selectByMouse:\s*true/, "password must be selectable so it can be copied");
+  assert.match(qml, /root\.passwordVisible/, "must have a show/hide toggle");
+});

@@ -21,6 +21,10 @@ ScrollView {
     readonly property bool canHost: Boolean(hotspotCap.supported)
     readonly property bool hosting: Boolean(hotspotState.active) || hotspotCap.active === true
     readonly property bool busy: backend.hotspotBusy === true
+    readonly property string hotspotPassword: hotspotState.passphrase || ""
+    // Password is shown by default while broadcasting: the whole point is to hand it to a
+    // phone. The eye toggle exists for screen-sharing, not for security theatre.
+    property bool passwordVisible: true
 
     ColumnLayout {
         width: root.availableWidth - activeGutter * 2
@@ -159,6 +163,89 @@ ScrollView {
                         variant: "secondary"
                         enabled: root.hosting && !root.busy
                         onClicked: backend.stopHotspot()
+                    }
+                }
+
+                // ── Join details, shown for as long as it broadcasts ──────────
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: root.hosting
+                    implicitHeight: joinCol.implicitHeight + 26
+                    radius: theme.radiusSm
+                    color: theme.brandSoft
+                    border.width: 1
+                    border.color: theme.brandBorder
+
+                    ColumnLayout {
+                        id: joinCol
+                        anchors.fill: parent
+                        anchors.margins: 13
+                        spacing: 9
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Icon { name: "wifi"; size: 13; color: theme.brand }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Join from a phone"
+                                color: theme.textPrimary
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                text: "WPA2/WPA3"
+                                color: theme.textMuted
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 18
+                            rowSpacing: 6
+
+                            Text { text: "Network"; color: theme.textMuted; font.pixelSize: 11 }
+                            Text {
+                                text: hotspotState.ssid || "AirMesh-Local"
+                                color: theme.textPrimary
+                                font.pixelSize: 12
+                                font.family: "monospace"
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
+
+                            Text { text: "Password"; color: theme.textMuted; font.pixelSize: 11 }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                TextEdit {
+                                    id: passText
+                                    Layout.fillWidth: true
+                                    readOnly: true
+                                    selectByMouse: true
+                                    text: root.passwordVisible
+                                          ? (root.hotspotPassword.length > 0 ? root.hotspotPassword : "(set when the hotspot starts)")
+                                          : "••••••••••••"
+                                    color: theme.brandBright
+                                    font.pixelSize: 12
+                                    font.family: "monospace"
+                                    wrapMode: TextEdit.WrapAnywhere
+                                    selectionColor: theme.brandDeep
+                                }
+
+                                AppButton {
+                                    visible: root.hotspotPassword.length > 0
+                                    text: root.passwordVisible ? "Hide" : "Show"
+                                    variant: "ghost"
+                                    implicitHeight: 26
+                                    onClicked: root.passwordVisible = !root.passwordVisible
+                                }
+                            }
+                        }
                     }
                 }
 

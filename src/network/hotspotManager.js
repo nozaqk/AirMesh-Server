@@ -91,6 +91,7 @@ export class HotspotManager {
     this.state = {
       active: false,
       ssid: null,
+      passphrase: null,
       interfaceName: null,
       security: "WPA2/WPA3-PSK",
       startedAt: null,
@@ -367,6 +368,9 @@ export class HotspotManager {
       this.state = {
         active: true,
         ssid: ssid.trim(),
+        // Kept so the dashboard can always show how to join; cleared when the hotspot
+        // stops, which is exactly the lifetime the credential is valid for.
+        passphrase: finalPassphrase,
         interfaceName: targetIf,
         security: "WPA2/WPA3-PSK",
         startedAt: new Date().toISOString(),
@@ -451,6 +455,7 @@ export class HotspotManager {
     this.state = {
       active: true,
       ssid,
+      passphrase,
       interfaceName: "Wi-Fi",
       security: "WPA2/WPA3-PSK",
       startedAt: new Date().toISOString(),
@@ -504,6 +509,8 @@ export class HotspotManager {
     this.state = {
       active: false,
       ssid: null,
+      // Dropped with the hotspot: the credential is only valid while it broadcasts.
+      passphrase: null,
       interfaceName: null,
       security: "WPA2/WPA3-PSK",
       startedAt: null,

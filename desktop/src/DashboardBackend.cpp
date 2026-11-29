@@ -252,8 +252,13 @@ void DashboardBackend::loadDemoState(bool withLogin) {
     m_networkInfo = QVariantMap{
         {QStringLiteral("hotspot"), QVariantMap{
             {QStringLiteral("status"), QVariantMap{
-                {QStringLiteral("active"), false},
-                {QStringLiteral("ssid"), QStringLiteral("AirMesh-Local")}}},
+                {QStringLiteral("active"), true},
+                {QStringLiteral("ssid"), QStringLiteral("AirMesh-Local")},
+                // Screenshot fixture: shows the join panel exactly as it appears while
+                // broadcasting. A real launch gets this from the server.
+                {QStringLiteral("passphrase"), QStringLiteral("mK9tR2vXqL7pN4wZ")},
+                {QStringLiteral("interfaceName"), QStringLiteral("Wi-Fi")},
+                {QStringLiteral("security"), QStringLiteral("WPA2/WPA3-PSK")}}},
             {QStringLiteral("capability"), QVariantMap{
                 {QStringLiteral("supported"), true},
                 {QStringLiteral("adapter"), QStringLiteral("windows-winrt-tethering")},
