@@ -63,7 +63,7 @@ Upgrades and uninstalls preserve the data directory intentionally.
 
 ### 3.1 Upgrading from the pre-rebrand (BitVoid) naming
 
-Version 1.2.0 renames every user-facing and operational BitVoid identifier to AirMesh. Environment variables, service names, package names, data directories, JWT `iss`/`aud` values, mDNS service types, IPC endpoints, and log filenames all changed. Existing installations therefore need a one-time migration:
+Version 1.3.0 renames every user-facing and operational BitVoid identifier to AirMesh. Environment variables, service names, package names, data directories, JWT `iss`/`aud` values, mDNS service types, IPC endpoints, and log filenames all changed. Existing installations therefore need a one-time migration:
 
 | Item | Pre-rebrand | AirMesh |
 |---|---|---|

@@ -1,0 +1,219 @@
+From 0a5b16dcaed663a2a475c6dec98ba858f68c9ff4 Mon Sep 17 00:00:00 2001
+From: Arena Agent <agent@arena.ai>
+Date: Sun, 29 Nov 2026 15:04:34 +0000
+Subject: [PATCH] AirMesh release: new discovery type + AirMesh-branded APK
+ releases (v1.6.0)
+
+- Accept AirMesh Server 1.2.x discovery: `_airmesh-server._tcp`
+  (`airmesh-server.local`) is now the primary DNS-SD type and hostname.
+  The pre-rebrand `_bitvoid-server._tcp` / `bitvoid-server.local` names
+  remain as fallbacks, and the `_http._tcp` compatibility scan now also
+  matches "AirMesh" instance names. Every endpoint is still verified
+  through the health probe and Server identity check.
+- Trust `airmesh-server.local` and `airmesh.local` in the local-server
+  allowlist (legacy hostnames kept).
+- Publish releases as `AirMesh-<tag>.apk` / "AirMesh <tag>" instead of
+  the BitVoid naming.
+- Bump versionCode 9 -> 10 and versionName 1.5.1 -> 1.6.0 so the new
+  APK upgrades over the last BitVoid build.
+- Tests cover the new hostnames; README documents the discovery change.
+---
+ .github/workflows/release.yml                 |  6 +--
+ README.md                                     |  2 +-
+ app/build.gradle.kts                          |  4 +-
+ .../BitVoidBackendConnectionManager.kt        | 11 +++-
+ .../network/backend/BitVoidLocalDiscovery.kt  | 51 ++++++++++++++-----
+ .../BitVoidBackendConnectionManagerTest.kt    |  3 ++
+ 6 files changed, 57 insertions(+), 20 deletions(-)
+
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index bb0e9f3..dfc33f1 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -80,14 +80,14 @@ jobs:
+ 
+       - name: Rename APK
+         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+-        run: cp app/build/outputs/apk/debug/app-debug.apk "BitVoid-${{ steps.tag.outputs.name }}.apk"
++        run: cp app/build/outputs/apk/debug/app-debug.apk "AirMesh-${{ steps.tag.outputs.name }}.apk"
+ 
+       - name: Create release and upload APK
+         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+         uses: softprops/action-gh-release@v2
+         with:
+           tag_name: ${{ steps.tag.outputs.name }}
+-          name: BitVoid ${{ steps.tag.outputs.name }}
+-          files: BitVoid-${{ steps.tag.outputs.name }}.apk
++          name: AirMesh ${{ steps.tag.outputs.name }}
++          files: AirMesh-${{ steps.tag.outputs.name }}.apk
+           generate_release_notes: true
+           overwrite_files: true
+diff --git a/README.md b/README.md
+index 7eb0008..6bd0bd2 100644
+--- a/README.md
++++ b/README.md
+@@ -16,7 +16,7 @@ The Jetpack Compose app provides the native interface for account access, direct
+ - **Optional Gateway:** a separate Gateway may provide network connectivity or discovery, but it is not required to run AirMesh and never owns accounts, messages, or application data.
+ - **Cloud services:** optional. Local discovery, authentication, and communication must work without Internet access.
+ 
+-The Server API listens on TCP port `8787` by default and advertises DNS-SD `_bitvoid-server._tcp`. The preferred local hostname is `bitvoid-server.local`. Discovery is advisory: the app verifies the Server identity before trusting an endpoint and binds local traffic to the selected Android Wi-Fi Network. A Gateway address is never treated as the application Server address.
++The Server API listens on TCP port `8787` by default and advertises DNS-SD `_airmesh-server._tcp` (AirMesh Server 1.2.0 and later; the pre-rebrand `_bitvoid-server._tcp` type is still accepted as a fallback). The preferred local hostname is `airmesh-server.local`, with `bitvoid-server.local` kept as a legacy fallback. Discovery is advisory: the app verifies the Server identity before trusting an endpoint and binds local traffic to the selected Android Wi-Fi Network. A Gateway address is never treated as the application Server address.
+ 
+ ## Communication protocol
+ 
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index e7493f8..c7dd8b8 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -11,8 +11,8 @@ android {
+     applicationId = "com.bitvoid.network"
+     minSdk = 26
+     targetSdk = 36
+-    versionCode = 9
+-    versionName = "1.5.1"
++    versionCode = 10
++    versionName = "1.6.0"
+ 
+     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+   }
+diff --git a/app/src/main/java/com/bitvoid/network/backend/BitVoidBackendConnectionManager.kt b/app/src/main/java/com/bitvoid/network/backend/BitVoidBackendConnectionManager.kt
+index e359d70..45149b3 100644
+--- a/app/src/main/java/com/bitvoid/network/backend/BitVoidBackendConnectionManager.kt
++++ b/app/src/main/java/com/bitvoid/network/backend/BitVoidBackendConnectionManager.kt
+@@ -55,7 +55,7 @@ object BitVoidBackendPrefs {
+     private const val LEGACY_LOCAL_URL = "campus_server_url"
+     private const val LEGACY_CLOUD_URL = "cloud_server_url"
+ 
+-    const val DEFAULT_LOCAL_URL = "http://bitvoid-server.local:8787"
++    const val DEFAULT_LOCAL_URL = "http://airmesh-server.local:8787"
+ 
+     fun load(context: Context): BitVoidBackendConfig {
+         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+@@ -118,7 +118,14 @@ object BitVoidBackendPrefs {
+         if (uri.userInfo != null || uri.query != null || uri.fragment != null) return false
+         if (uri.port != 8787 || uri.path.orEmpty() !in setOf("", "/")) return false
+         val host = uri.host?.lowercase().orEmpty()
+-        if (host == "bitvoid-server.local" || host == "bitvoid.local" || host == "localhost" || host == "127.0.0.1") return true
++        if (
++            host == "airmesh-server.local" ||
++            host == "airmesh.local" ||
++            host == "bitvoid-server.local" ||
++            host == "bitvoid.local" ||
++            host == "localhost" ||
++            host == "127.0.0.1"
++        ) return true
+         val parts = host.split('.').mapNotNull(String::toIntOrNull)
+         if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+         return parts[0] == 10 ||
+diff --git a/app/src/main/java/com/bitvoid/network/backend/BitVoidLocalDiscovery.kt b/app/src/main/java/com/bitvoid/network/backend/BitVoidLocalDiscovery.kt
+index cd82aa9..f24d680 100644
+--- a/app/src/main/java/com/bitvoid/network/backend/BitVoidLocalDiscovery.kt
++++ b/app/src/main/java/com/bitvoid/network/backend/BitVoidLocalDiscovery.kt
+@@ -82,6 +82,18 @@ class BitVoidLocalDiscovery(context: Context) {
+                     }
+                 }
+         }
++        if (selected == null) {
++            discoverNsd(NSD_LEGACY_SERVICE_TYPE)
++                ?.takeIf(BitVoidBackendPrefs::isAllowedLocalServer)
++                ?.let { nsdUrl ->
++                    if (probeHealth(network, nsdUrl, SERVER_HEALTH_PATHS)) {
++                        fetchServerIdentity(network, nsdUrl)?.let { verified ->
++                            selected = nsdUrl
++                            identity = verified
++                        }
++                    }
++                }
++        }
+         if (selected == null) {
+             discoverNsd(NSD_COMPAT_SERVICE_TYPE)
+                 ?.takeIf(BitVoidBackendPrefs::isAllowedLocalServer)
+@@ -134,13 +146,15 @@ class BitVoidLocalDiscovery(context: Context) {
+         }
+     }
+ 
+-    private fun resolveMdns(network: Network): String? = runCatching {
+-        val address = network.getAllByName(PC_MDNS_HOST)
+-            .filterIsInstance<Inet4Address>()
+-            .firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress }
+-            ?: return@runCatching null
+-        "http://${address.hostAddress}:$PC_SERVER_PORT"
+-    }.getOrNull()
++    private fun resolveMdns(network: Network): String? {
++        for (hostName in listOf(PC_MDNS_HOST, LEGACY_PC_MDNS_HOST)) {
++            val address = runCatching { network.getAllByName(hostName) }.getOrNull()
++                ?.filterIsInstance<Inet4Address>()
++                ?.firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress }
++            if (address != null) return "http://${address.hostAddress}:$PC_SERVER_PORT"
++        }
++        return null
++    }
+ 
+     private data class ServerIdentity(
+         val serverId: String,
+@@ -210,6 +224,7 @@ class BitVoidLocalDiscovery(context: Context) {
+                 json.optBoolean("ok", false) ||
+                     json.optString("status").equals("ok", true) ||
+                     json.optString("status").equals("ready", true) ||
++                    json.optString("service").contains("airmesh", true) ||
+                     json.optString("service").contains("bitvoid", true)
+             } catch (_: Exception) {
+                 false
+@@ -244,9 +259,17 @@ class BitVoidLocalDiscovery(context: Context) {
+                 override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = finish(null)
+ 
+                 override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+-                    if (!serviceInfo.serviceName.contains("bitvoid", ignoreCase = true) ||
+-                        !resolving.compareAndSet(false, true)
+-                    ) return
++                    // AirMesh Server advertises instance names such as "AirMesh Local Server".
++                    // Accept those, as well as pre-rebrand "BitVoid" names, for the generic
++                    // _http._tcp compatibility type. Branded service types are already specific.
++                    // Every resolved endpoint is still verified by the health probe and the
++                    // Server identity check before it is trusted.
++                    val name = serviceInfo.serviceName
++                    val brandedType = serviceType.contains("airmesh", ignoreCase = true) ||
++                        serviceType.contains("bitvoid", ignoreCase = true)
++                    val brandedName = name.contains("airmesh", ignoreCase = true) ||
++                        name.contains("bitvoid", ignoreCase = true)
++                    if ((!brandedType && !brandedName) || !resolving.compareAndSet(false, true)) return
+                     runCatching {
+                         nsdManager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
+                             override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+@@ -274,9 +297,13 @@ class BitVoidLocalDiscovery(context: Context) {
+     }
+ 
+     companion object {
+-        const val PC_MDNS_HOST = "bitvoid-server.local"
++        const val PC_MDNS_HOST = "airmesh-server.local"
+         const val PC_SERVER_PORT = 8787
+-        private const val NSD_PRIMARY_SERVICE_TYPE = "_bitvoid-server._tcp."
++        private const val NSD_PRIMARY_SERVICE_TYPE = "_airmesh-server._tcp."
++        // AirMesh Server 1.2.0 renamed the DNS-SD service type. Pre-rebrand Servers still
++        // advertise the legacy type, so it stays as an additional discovery candidate.
++        private const val NSD_LEGACY_SERVICE_TYPE = "_bitvoid-server._tcp."
++        private const val LEGACY_PC_MDNS_HOST = "bitvoid-server.local"
+         private const val NSD_COMPAT_SERVICE_TYPE = "_http._tcp."
+         private const val NSD_TIMEOUT_MS = 2_500L
+         private const val PROBE_CONNECT_TIMEOUT_MS = 1_200
+diff --git a/app/src/test/java/com/bitvoid/network/BitVoidBackendConnectionManagerTest.kt b/app/src/test/java/com/bitvoid/network/BitVoidBackendConnectionManagerTest.kt
+index e88a880..de653e1 100644
+--- a/app/src/test/java/com/bitvoid/network/BitVoidBackendConnectionManagerTest.kt
++++ b/app/src/test/java/com/bitvoid/network/BitVoidBackendConnectionManagerTest.kt
+@@ -61,10 +61,13 @@ class BitVoidBackendConnectionManagerTest {
+ 
+     @Test
+     fun `only local PC targets are allowed`() {
++        assertTrue(BitVoidBackendPrefs.isAllowedLocalServer("http://airmesh-server.local:8787"))
++        assertTrue(BitVoidBackendPrefs.isAllowedLocalServer("http://airmesh.local:8787"))
+         assertTrue(BitVoidBackendPrefs.isAllowedLocalServer("http://bitvoid.local:8787"))
+         assertTrue(BitVoidBackendPrefs.isAllowedLocalServer("http://192.168.1.40:8787"))
+         assertTrue(BitVoidBackendPrefs.isAllowedLocalServer("https://10.1.2.3:8787"))
+         assertFalse(BitVoidBackendPrefs.isAllowedLocalServer("https://bitvoid.example.com:8787"))
++        assertFalse(BitVoidBackendPrefs.isAllowedLocalServer("https://airmesh.example.com:8787"))
+         assertFalse(BitVoidBackendPrefs.isAllowedLocalServer("http://8.8.8.8:8787"))
+         assertFalse(BitVoidBackendPrefs.isAllowedLocalServer("http://192.168.1.40:8080"))
+     }
+-- 
+2.39.5
+
