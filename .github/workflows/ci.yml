@@ -294,7 +294,15 @@ jobs:
           -DAIRMESH_BUILD_QML_SMOKE=ON
 
       - name: Compile Qt 6 Desktop Application
-        run: cmake --build desktop/build --config Release
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! cmake --build desktop/build --config Release 2>&1 | tee /tmp/build.log; then
+            # Job logs need an interactive sign-in here; annotations are always readable.
+            msg=$(tail -c 6000 /tmp/build.log | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g')
+            echo "::error file=desktop/CMakeLists.txt::$msg"
+            exit 1
+          fi
 
       - name: Load every QML screen offscreen
         shell: bash
