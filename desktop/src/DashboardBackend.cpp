@@ -198,20 +198,55 @@ void DashboardBackend::loadDemoState(bool withLogin) {
     m_osServiceStatus = QStringLiteral("Running (automatic)");
     m_adminUsername = QStringLiteral("AirMesh.Bit");
 
+    // Shape mirrors MetricsService::snapshot() exactly; the views read nested maps.
     m_overview = QVariantMap{
-        {QStringLiteral("serverId"), QStringLiteral("srv_cf89202a148a41a392aabff35ec88120")},
-        {QStringLiteral("mode"), QStringLiteral("self-hosted / lan")},
-        {QStringLiteral("nodesTotal"), 3}, {QStringLiteral("nodesOnline"), 2},
-        {QStringLiteral("nodesOffline"), 1},
-        {QStringLiteral("devicesTotal"), 4}, {QStringLiteral("devicesRevoked"), 0},
-        {QStringLiteral("sessionsTotal"), 2}, {QStringLiteral("sessionsExpired"), 0},
-        {QStringLiteral("uptimeSeconds"), 3725}, {QStringLiteral("pid"), 12544},
-        {QStringLiteral("cpuPercent"), 1.88}, {QStringLiteral("rssMb"), 57.5},
-        {QStringLiteral("hostFreeGb"), 1.3}, {QStringLiteral("storageMb"), 2.1},
-        {QStringLiteral("dbMb"), 1.2}, {QStringLiteral("mediaMb"), 0.0},
-        {QStringLiteral("backupsKb"), 982.2},
-        {QStringLiteral("rxBps"), 184320}, {QStringLiteral("txBps"), 43200},
-        {QStringLiteral("tlsEnabled"), false}
+        {QStringLiteral("server"), QVariantMap{
+            {QStringLiteral("serverId"), QStringLiteral("srv_cf89202a148a41a392aabff35ec88120")},
+            {QStringLiteral("deploymentMode"), QStringLiteral("self-hosted")},
+            {QStringLiteral("networkMode"), QStringLiteral("lan")},
+            {QStringLiteral("tlsWarning"), QStringLiteral("TLS is disabled (HTTP/WS). Suitable only for trusted private LANs.")}}},
+        {QStringLiteral("metrics"), QVariantMap{
+            {QStringLiteral("uptimeSeconds"), 3725},
+            {QStringLiteral("nodes"), QVariantMap{
+                {QStringLiteral("total"), 3},
+                {QStringLiteral("activeAccounts"), 3},
+                {QStringLiteral("suspended"), 0},
+                {QStringLiteral("disabled"), 0},
+                {QStringLiteral("onlineWebsocket"), 2},
+                {QStringLiteral("withActiveSessions"), 2},
+                {QStringLiteral("offlineWebsocket"), 1}}},
+            {QStringLiteral("devices"), QVariantMap{
+                {QStringLiteral("total"), 4},
+                {QStringLiteral("active"), 4},
+                {QStringLiteral("revoked"), 0}}},
+            {QStringLiteral("sessions"), QVariantMap{
+                {QStringLiteral("total"), 2},
+                {QStringLiteral("active"), 2},
+                {QStringLiteral("expired"), 0},
+                {QStringLiteral("revoked"), 0}}},
+            {QStringLiteral("process"), QVariantMap{
+                {QStringLiteral("pid"), 12544},
+                {QStringLiteral("cpuPercent"), 1.88},
+                {QStringLiteral("rssBytes"), 60.3 * 1024 * 1024},
+                {QStringLiteral("heapUsedBytes"), 24.0 * 1024 * 1024}}},
+            {QStringLiteral("host"), QVariantMap{
+                {QStringLiteral("hostname"), QStringLiteral("airmesh-desktop")},
+                {QStringLiteral("cpus"), 8},
+                {QStringLiteral("totalMemoryBytes"), 8.0 * 1024 * 1024 * 1024},
+                {QStringLiteral("freeMemoryBytes"), 1.3 * 1024 * 1024 * 1024}}},
+            {QStringLiteral("storage"), QVariantMap{
+                {QStringLiteral("databaseBytes"), 1.2 * 1024 * 1024},
+                {QStringLiteral("mediaBytes"), 0},
+                {QStringLiteral("backupBytes"), 982.2 * 1024},
+                {QStringLiteral("logBytes"), 4096},
+                {QStringLiteral("totalManagedBytes"), 2.2 * 1024 * 1024}}},
+            {QStringLiteral("traffic"), QVariantMap{
+                {QStringLiteral("appRxBytes"), 18.4 * 1024 * 1024},
+                {QStringLiteral("appTxBytes"), 4.3 * 1024 * 1024},
+                {QStringLiteral("appRxBytesPerSec"), 0},
+                {QStringLiteral("appTxBytesPerSec"), 0},
+                {QStringLiteral("totalHttpRequests"), 214}}}
+        }}
     };
 
     m_networkInfo = QVariantMap{
