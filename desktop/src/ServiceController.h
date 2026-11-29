@@ -30,8 +30,14 @@ public:
     static QStringList resolveOfflineLogPaths();
 
 private:
-    bool runOsCommand(const QString &program, const QStringList &args, QString *out) const;
+    bool runOsCommand(const QString &program, const QStringList &args, QString *out,
+                     int timeoutMs = 30000) const;
     QString resolveWindowsServiceWrapperPath() const;
+#ifdef Q_OS_WIN
+    bool waitForLocalIpc(int timeoutMs) const;
+    bool runInstallScript(const QString &installScript, const QString &installRoot,
+                          QString *outputMessage, const QString *previousOutput = nullptr) const;
+#endif
     bool runLinuxSystemctl(const QString &action, QString *out) const;
     bool startStandaloneBundledServer(QString *out) const;
 };

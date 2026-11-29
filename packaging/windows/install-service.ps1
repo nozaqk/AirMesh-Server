@@ -3,7 +3,8 @@ param(
     [ValidateSet("install", "uninstall", "start", "stop", "restart")]
     [string]$Action,
     [string]$InstallDir = "",
-    [string]$DataDir = "$env:ProgramData\AirMeshServer"
+    [string]$DataDir = "$env:ProgramData\AirMeshServer",
+    [string]$LogPath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,6 +25,46 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 $ServiceName = "AirMeshServer"
 $EnvFile = Join-Path $DataDir "server.env"
 $WrapperExe = Join-Path $InstallDir "AirMeshServer.exe"
+
+if ([string]::IsNullOrWhiteSpace($LogPath)) {
+    $LogPath = Join-Path $DataDir "service-logs\install-service.log"
+}
+
+# Records every step (and the reason for any failure) both on the console and in a
+# persistent log under the data directory, so the installer and the Desktop app's
+# "Read Disk Logs" panel can show what actually happened instead of a generic error.
+function Write-Diag {
+    param([string]$Message)
+    $line = "{0} [{1}] {2}" -f (Get-Date -Format "s"), $Action, $Message
+    Write-Host $line
+    try {
+        $logDir = Split-Path -Parent $LogPath
+        if ($logDir -and -not (Test-Path -LiteralPath $logDir)) {
+            New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+        }
+        Add-Content -LiteralPath $LogPath -Value $line -Encoding UTF8 -ErrorAction Stop
+    } catch {
+        # Logging must never mask the real failure being diagnosed.
+    }
+}
+
+function Test-Elevated {
+    try {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch {
+        return $false
+    }
+}
+
+function Write-LogTail {
+    param([string]$Path, [int]$Lines = 40)
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        Write-Diag "---- $Path ----"
+        Get-Content -LiteralPath $Path -Tail $Lines | ForEach-Object { Write-Diag "  $_" }
+    }
+}
 
 function New-TokenSecret {
     $bytes = New-Object byte[] 48
@@ -169,17 +210,32 @@ function Wait-ServiceAndIpcReady {
 }
 
 function Write-ServiceFailureDiagnostics {
-    foreach ($logFile in @(
-        (Join-Path $DataDir "logs\airmesh-server.log"),
-        (Join-Path $DataDir "service-logs\AirMeshServer.err.log"),
-        (Join-Path $DataDir "service-logs\AirMeshServer.out.log"),
-        (Join-Path $DataDir "service-logs\AirMeshServer.wrapper.log")
-    )) {
-        if (Test-Path -LiteralPath $logFile -PathType Leaf) {
-            Write-Host "---- $logFile ----"
-            Get-Content -LiteralPath $logFile -Tail 60 | Write-Host
-        }
+    Write-Diag "Collecting service failure diagnostics."
+
+    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($svc) {
+        Write-Diag ("Service status: {0}" -f $svc.Status)
+    } else {
+        Write-Diag "Service status: not registered with the Service Control Manager."
     }
+
+    & sc.exe qc $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc qc: $_" }
+    & sc.exe query $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc query: $_" }
+
+    foreach ($required in @(
+        (Join-Path $InstallDir "AirMeshServer.exe"),
+        (Join-Path $InstallDir "AirMeshServer.xml"),
+        (Join-Path $InstallDir "runtime\node.exe"),
+        (Join-Path $InstallDir "server\src\server.js"),
+        $EnvFile
+    )) {
+        Write-Diag ("Present [{0}]: {1}" -f (Test-Path -LiteralPath $required), $required)
+    }
+
+    Write-LogTail (Join-Path $DataDir "service-logs\AirMeshServer.wrapper.log") 40
+    Write-LogTail (Join-Path $DataDir "service-logs\AirMeshServer.err.log") 60
+    Write-LogTail (Join-Path $DataDir "service-logs\AirMeshServer.out.log") 60
+    Write-LogTail (Join-Path $DataDir "logs\airmesh-server.log") 60
 }
 
 function Remove-ExistingService {
@@ -203,63 +259,97 @@ function Remove-ExistingService {
         }
         & sc.exe delete $ServiceName | Out-Null
     }
-    for ($i = 0; $i -lt 20; $i++) {
-        if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { return }
+    # A deleted service lingers in the SCM until every handle is closed. Re-creating it
+    # too early fails with 1072 (ERROR_SERVICE_MARKED_FOR_DELETE), so wait for both the
+    # service object and the SCM record to disappear before reinstalling.
+    for ($i = 0; $i -lt 60; $i++) {
+        $serviceGone = -not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)
+        & sc.exe query $ServiceName 2>&1 | Out-Null
+        $recordGone = ($LASTEXITCODE -ne 0)
+        if ($serviceGone -and $recordGone) {
+            Write-Diag "Previous service fully removed."
+            return
+        }
         Start-Sleep -Milliseconds 500
     }
-    throw "The previous AirMesh Server service could not be removed."
+    throw ("The previous AirMesh Server service is still being removed by Windows " +
+        "(it is marked for deletion). Restart the computer, then run setup again.")
 }
 
-switch ($Action) {
-    "install" {
-        Ensure-DataAndConfig
-        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "runtime\node.exe") -PathType Leaf)) {
-            throw "Bundled Node.js runtime was not found under $InstallDir."
-        }
-        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "server\src\server.js") -PathType Leaf)) {
-            throw "AirMesh Server entry point was not found under $InstallDir."
-        }
-        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "AirMeshServer.xml") -PathType Leaf)) {
-            throw "AirMesh Server service configuration is missing."
-        }
+Write-Diag "AirMesh Server service script starting. InstallDir=$InstallDir DataDir=$DataDir"
 
-        Remove-ExistingService
-        Invoke-WinSw -Arguments @("install")
-        Invoke-WinSw -Arguments @("start")
+if (-not (Test-Elevated)) {
+    Write-Diag "Not running elevated: administrator rights are required to configure a Windows service."
+    exit 5
+}
 
-        if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 25)) {
-            Write-ServiceFailureDiagnostics
-            throw "AirMesh Server service stopped during startup. Review logs under $DataDir\service-logs."
-        }
+try {
+    switch ($Action) {
+        "install" {
+            Ensure-DataAndConfig
+            if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "runtime\node.exe") -PathType Leaf)) {
+                throw "Bundled Node.js runtime was not found under $InstallDir."
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "server\src\server.js") -PathType Leaf)) {
+                throw "AirMesh Server entry point was not found under $InstallDir."
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "AirMeshServer.xml") -PathType Leaf)) {
+                throw "AirMesh Server service configuration is missing."
+            }
 
-        if (-not (Get-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -ErrorAction SilentlyContinue)) {
-            New-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Private | Out-Null
+            Remove-ExistingService
+            Invoke-WinSw -Arguments @("install")
+            Invoke-WinSw -Arguments @("start")
+
+            if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 45)) {
+                Write-ServiceFailureDiagnostics
+                throw "AirMesh Server service stopped during startup. Review the diagnostics above."
+            }
+
+            if (-not (Get-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -ErrorAction SilentlyContinue)) {
+                try {
+                    New-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -Direction Inbound -Protocol TCP -LocalPort 8787 -Action Allow -Profile Private | Out-Null
+                } catch {
+                    # A missing firewall rule only affects remote access; never fail the install for it.
+                    Write-Diag "Could not add the private-LAN firewall rule: $($_.Exception.Message)"
+                }
+            }
+            Write-Diag "AirMesh Server Windows Service installed and running."
+            Write-Diag "Persistent data is stored at $DataDir and is preserved by upgrades and uninstall."
         }
-        Write-Host "AirMesh Server Windows Service installed and running."
-        Write-Host "Persistent data is stored at $DataDir and will be preserved by upgrades and uninstall."
-    }
-    "uninstall" {
-        Remove-ExistingService
-        Remove-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -ErrorAction SilentlyContinue
-        Write-Host "AirMesh Server service removed. Persistent data at $DataDir was intentionally preserved."
-    }
-    "start" {
-        Invoke-WinSw -Arguments @("start")
-        if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 20)) {
-            Write-ServiceFailureDiagnostics
-            throw "AirMesh Server service did not remain running after start."
+        "uninstall" {
+            Remove-ExistingService
+            Remove-NetFirewallRule -DisplayName "AirMesh Server (Private LAN)" -ErrorAction SilentlyContinue
+            Write-Diag "AirMesh Server service removed. Persistent data at $DataDir was intentionally preserved."
         }
-    }
-    "stop"    { Invoke-WinSw -Arguments @("stop") }
-    "restart" {
-        $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-        if ($svc -and $svc.Status -ne "Stopped") {
+        "start" {
+            Invoke-WinSw -Arguments @("start")
+            if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 45)) {
+                Write-ServiceFailureDiagnostics
+                throw "AirMesh Server service did not remain running after start."
+            }
+            Write-Diag "AirMesh Server service started."
+        }
+        "stop" {
             Invoke-WinSw -Arguments @("stop")
+            Write-Diag "AirMesh Server service stopped."
         }
-        Invoke-WinSw -Arguments @("start")
-        if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 20)) {
-            Write-ServiceFailureDiagnostics
-            throw "AirMesh Server service did not remain running after restart."
+        "restart" {
+            $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+            if ($svc -and $svc.Status -ne "Stopped") {
+                Invoke-WinSw -Arguments @("stop")
+            }
+            Invoke-WinSw -Arguments @("start")
+            if (-not (Wait-ServiceAndIpcReady -TimeoutSeconds 45)) {
+                Write-ServiceFailureDiagnostics
+                throw "AirMesh Server service did not remain running after restart."
+            }
+            Write-Diag "AirMesh Server service restarted."
         }
     }
+    exit 0
+} catch {
+    Write-Diag "FAILED: $($_.Exception.Message)"
+    Write-ServiceFailureDiagnostics
+    exit 1
 }

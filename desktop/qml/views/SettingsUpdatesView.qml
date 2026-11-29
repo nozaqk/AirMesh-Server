@@ -44,6 +44,36 @@ ScrollView {
 
         Rectangle {
             Layout.fillWidth: true
+            visible: backend.startWithWindowsSupported
+            color: "#161b22"
+            border.color: "#30363d"
+            radius: 8
+            implicitHeight: deskCol.implicitHeight + 24
+
+            ColumnLayout {
+                id: deskCol
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+                Text { text: "Desktop App"; color: "#f0f6fc"; font.weight: Font.Bold }
+                CheckBox {
+                    text: "Start the AirMesh Server window automatically after I sign in"
+                    checked: backend.startWithWindows
+                    onToggled: backend.setStartWithWindows(checked)
+                }
+                Text {
+                    text: "The background Server service already starts with Windows. " +
+                          "This option only opens this administration window after you sign in."
+                    color: "#8b949e"
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
             color: "#161b22"
             border.color: "#30363d"
             radius: 8
