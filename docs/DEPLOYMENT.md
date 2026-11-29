@@ -93,6 +93,23 @@ This was a client bug, not a password or permissions problem: the Desktop app at
 The 1.3.0 Dashboard cannot be worked around from inside the app; there is no CLI password command in that build either. No data is lost by upgrading: the existing database, enrollment state, and API settings are reused, so the first-run dialog simply completes once the password is accepted.
 
 
+### 3.3 Windows installer reports "service configuration failed" (1.3.1)
+
+Builds of **1.3.1** could not install on Windows at all: setup aborted with **"AirMesh Server service configuration failed"** and the service stayed stopped.
+
+Two causes, both fixed in **1.3.2**:
+
+1. **Permissions were stripped from a file the service still held open.** During an upgrade the data-directory hardening removed inherited permissions and then failed to add the replacement grant on the service's own log file, leaving it accessible to nobody — including the service account. The service wrapper aborted (`WIN32_EXIT_CODE 1064`) and every log needed to diagnose it became access-denied.
+2. **The failure was invisible.** PowerShell ran hidden and its output was discarded, so the reported error pointed at a log file that was never written.
+
+Upgrade to **1.3.2** or later.
+
+If an install of 1.3.0 or 1.3.1 has left a half-registered service behind, 1.3.2's dashboard **Start Service** button repairs it. If Windows reports the service as *marked for deletion*, restart the computer and run setup again.
+
+Diagnostics from any service step are written to `%ProgramData%\AirMeshServer\service-logs\install-service.log` and can be read from the dashboard with **Read Disk Logs**.
+
+
+
 ## 4. Firewall Guidance
 
 - **Windows:** Allow TCP port 8787 only on the Private profile.
