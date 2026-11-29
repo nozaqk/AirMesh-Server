@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.3.3}"
+VERSION="${1:-1.3.4}"
 STAGE_DIR="${2:-dist/stage-linux}"
 OUT_DIR="${3:-dist}"
 APPIMAGETOOL_BIN="${APPIMAGETOOL:-appimagetool}"
