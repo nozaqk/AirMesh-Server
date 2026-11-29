@@ -353,6 +353,8 @@ jobs:
           for tab in 0 1 2 3 4 5 6 7; do
             QT_QPA_PLATFORM=offscreen "$exe" --screenshot "ui-shots/$((tab+1))-tab$tab.png" --screenshot-tab $tab > "ui-shots/$((tab+1)).log" 2>&1
           done
+          # The rail is off-canvas by default, so it needs its own capture.
+          QT_QPA_PLATFORM=offscreen "$exe" --screenshot ui-shots/9-rail.png --screenshot-tab 0 --screenshot-rail > ui-shots/9.log 2>&1
           ls -la ui-shots || true
           cat ui-shots/00.log 2>/dev/null | tail -5
 

@@ -160,6 +160,9 @@ int main(int argc, char *argv[]) {
             // A dashboard shot needs data; without it every screen renders its empty state
             // and the review tells you nothing about layout.
             backend.loadDemoState();
+            if (args.contains(QStringLiteral("--screenshot-rail"))) {
+                engine.rootContext()->setContextProperty(QStringLiteral("previewRail"), true);
+            }
         } else {
             engine.rootContext()->setContextProperty(QStringLiteral("previewTab"), -1);
             backend.loadDemoState(true);

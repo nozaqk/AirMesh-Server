@@ -20,6 +20,8 @@ ApplicationWindow {
 
     Component.onCompleted: {
         if (previewTabIndex >= 0) currentTab = previewTabIndex
+        // Screenshot review only: show the rail without a click.
+        if (typeof previewRail !== "undefined" && previewRail) railOpen = true
     }
     // Rail auto-hides on narrow windows; the pin keeps it docked.
     property bool railPinned: false
