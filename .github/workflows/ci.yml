@@ -330,25 +330,36 @@ jobs:
       - name: Self-test the real desktop binary (bundled resources, Windows)
         if: runner.os == 'Windows'
         shell: cmd
-        # cmd, not bash or pwsh: GitHub appends its own exit-code epilogue to PowerShell
-        # scripts, which made earlier attempts report a bare code 1 with no output. Plain
-        # cmd echoes every command line and errorlevel to the step log.
+        # cmd, not bash or pwsh: earlier attempts on those shells reported a bare exit
+        # code 1 with nothing attributed to the step. cmd echoes commands and errorlevels.
         run: |
           @echo on
-          dir /b /s desktop\build\airmesh-server-desktop.exe
-          if errorlevel 1 echo ::error::airmesh-server-desktop.exe not found && exit /b 1
+          rem MSVC is a multi-config generator, so the exe lands in build\Release, not build\.
+          set "EXE="
+          for /f "delims=" %%f in ('dir /b /s desktop\build\airmesh-server-desktop.exe 2^>nul') do if not defined EXE set "EXE=%%f"
+          if not defined EXE echo ::error file=desktop/CMakeLists.txt::airmesh-server-desktop.exe not found in desktop\build & exit /b 1
+          echo using "%EXE%"
           set QT_QPA_PLATFORM=offscreen
-          desktop\build\airmesh-server-desktop.exe --self-test > selftest.log 2>&1
+          "%EXE%" --self-test > selftest.log 2>&1
           echo selftest_exit=%errorlevel%
           type selftest.log
-          if exist airmesh-selftest.log type airmesh-selftest.log
           findstr /c:"all screens loaded from the bundled resources" selftest.log >nul
-          if errorlevel 1 echo ::error file=desktop/src/main.cpp::Windows self-test did not report a successful bundled screen load && exit /b 1
+          if errorlevel 1 echo ::error file=desktop/src/main.cpp::Windows self-test did not report a successful bundled screen load & exit /b 1
 
       - name: Report self-test output
-        if: failure() && hashFiles('selftest.log') != ''
-        shell: cmd
-        run: type selftest.log
+        if: failure()
+        shell: pwsh
+        # Step logs are not retrievable in this environment; annotations are. Replay the
+        # captured self-test output one annotation per line so failures are diagnosable.
+        run: |
+          if (Test-Path selftest.log) {
+            Get-Content selftest.log | Select-Object -First 30 | ForEach-Object {
+              $safe = $_.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
+              Write-Host "::warning file=desktop/src/main.cpp::$safe"
+            }
+          } else {
+            Write-Host "::warning file=desktop/src/main.cpp::selftest.log was not created"
+          }
 
       - name: Load every QML screen offscreen
         shell: bash
