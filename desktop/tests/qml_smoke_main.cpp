@@ -2,13 +2,13 @@
 // or missing property fails CI instead of shipping to users.
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include <QFile>
-#include <QJSEngine>
 #include <QQmlContext>
 #include <QQmlComponent>
 #include <QQuickStyle>
 #include <QUrl>
 #include <QVariantMap>
+
+#include "ThemeTokens.h"
 #include <QDebug>
 #include <QTimer>
 
@@ -104,20 +104,8 @@ int main(int argc, char *argv[]) {
     // Qt lays out the resource system for the application target.
     const QString qmlDir = QStringLiteral(AIRMESH_QML_DIR);
 
-    QJSEngine themeEngine;
-    QFile themeFile(qmlDir + QStringLiteral("/theme.js"));
-    if (!themeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qCritical() << "could not open theme.js";
-        return 1;
-    }
-    QJSValue tokens = themeEngine.evaluate(QString::fromUtf8(themeFile.readAll()),
-                                           QStringLiteral("theme.js"));
-    themeFile.close();
-    if (tokens.isError()) {
-        qCritical() << "theme.js failed:" << tokens.toString();
-        return 1;
-    }
-    engine.rootContext()->setContextProperty(QStringLiteral("theme"), tokens.toVariant());
+    // Use the same compiled tokens as the shipped application.
+    engine.rootContext()->setContextProperty(QStringLiteral("theme"), ThemeTokens::toVariantMap());
 
     int failures = 0;
     QStringList screens = {

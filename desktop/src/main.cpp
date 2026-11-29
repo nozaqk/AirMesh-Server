@@ -9,12 +9,65 @@
 #include <QSystemTrayIcon>
 #include <QWindow>
 
-#include <QFile>
-#include <QJSEngine>
 #include <QQmlEngine>
-#include <QTextStream>
 
 #include "DashboardBackend.h"
+#include "ThemeTokens.h"
+
+namespace {
+
+// Loads every screen from the bundled resources. Used by --self-test so the *shipped*
+// binary can prove it is able to construct its own UI, which the old offscreen test
+// (loading files from the source tree) could not do.
+int runSelfTest(QQmlApplicationEngine &engine) {
+    const QStringList screens = {
+        QStringLiteral("Main.qml"),
+        QStringLiteral("FirstRunSetupDialog.qml"),
+        QStringLiteral("components/AppButton.qml"),
+        QStringLiteral("components/LabeledField.qml"),
+        QStringLiteral("components/NavRail.qml"),
+        QStringLiteral("components/StatCard.qml"),
+        QStringLiteral("components/StatusBadge.qml"),
+        QStringLiteral("components/SectionHeader.qml"),
+        QStringLiteral("components/Icon.qml"),
+        QStringLiteral("views/OverviewView.qml"),
+        QStringLiteral("views/NodesView.qml"),
+        QStringLiteral("views/DevicesSessionsView.qml"),
+        QStringLiteral("views/NetworkView.qml"),
+        QStringLiteral("views/ActivityLogsView.qml"),
+        QStringLiteral("views/SecurityView.qml"),
+        QStringLiteral("views/BackupsDatabaseView.qml"),
+        QStringLiteral("views/SettingsUpdatesView.qml")
+    };
+
+    int failures = 0;
+    for (const QString &screen : screens) {
+        QQmlComponent component(&engine,
+            QUrl(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/") + screen));
+        if (!component.isReady()) {
+            qCritical().noquote() << "FAIL" << screen << component.errorString();
+            failures++;
+            continue;
+        }
+        QObject *object = component.create();
+        if (!object) {
+            qCritical().noquote() << "FAIL (create)" << screen << component.errorString();
+            failures++;
+            continue;
+        }
+        delete object;
+        qInfo().noquote() << "ok" << screen;
+    }
+
+    if (failures > 0) {
+        qCritical() << failures << "screen(s) failed to load";
+        return 1;
+    }
+    qInfo() << "all screens loaded from the bundled resources";
+    return 0;
+}
+
+} // namespace
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
@@ -36,22 +89,10 @@ int main(int argc, char *argv[]) {
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
 
-    // Design tokens. QQmlComponent parses QML, not JavaScript, so the token file is
-    // evaluated with QJSEngine and the resulting object exposed as `theme`.
-    QJSEngine themeEngine;
-    QFile themeFile(QStringLiteral(":/qt/qml/AirMeshDesktop/qml/theme.js"));
-    if (!themeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qWarning("Could not open the bundled theme tokens.");
-    } else {
-        const QString themeSource = QString::fromUtf8(themeFile.readAll());
-        themeFile.close();
-        QJSValue tokens = themeEngine.evaluate(themeSource, QStringLiteral("theme.js"));
-        if (tokens.isError()) {
-            qWarning("theme.js failed: %s", qPrintable(tokens.toString()));
-        } else {
-            engine.rootContext()->setContextProperty(QStringLiteral("theme"), tokens.toVariant());
-        }
-    }
+    // Design tokens are compiled into the binary by scripts/generate-theme-header.js, so
+    // there is no runtime file lookup that can silently fail and leave every screen unable
+    // to bind. theme.js remains the single source of truth.
+    engine.rootContext()->setContextProperty(QStringLiteral("theme"), ThemeTokens::toVariantMap());
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/Main.qml"));
     QObject::connect(
@@ -61,7 +102,31 @@ int main(int argc, char *argv[]) {
         []() { QCoreApplication::exit(-1); },
         Qt::QueuedConnection
     );
+
+    // Surface load failures instead of vanishing: without this the process starts, fails to
+    // create a window and exits, which looks exactly like "the app does not open".
+    QObject::connect(
+        &engine,
+        &QQmlApplicationEngine::warnings,
+        &app,
+        [](const QList<QQmlError> &warnings) {
+            for (const QQmlError &warning : warnings) {
+                qWarning("QML: %s", qPrintable(warning.toString()));
+            }
+        }
+    );
+
+    if (app.arguments().contains(QStringLiteral("--self-test"))) {
+        return runSelfTest(engine);
+    }
+
     engine.load(url);
+
+    if (engine.rootObjects().isEmpty()) {
+        qCritical("AirMesh Server failed to create its main window. This is a bug; "
+                  "please report it with the messages above.");
+        return 1;
+    }
 
     // Optional native system tray menu when desktop environment supports system tray icons.
     if (QSystemTrayIcon::isSystemTrayAvailable() && !engine.rootObjects().isEmpty()) {

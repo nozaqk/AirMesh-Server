@@ -10,7 +10,24 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 N
 
 qt_standard_project_setup(REQUIRES 6.5)
 
+find_package(Qt6 6.5 REQUIRED COMPONENTS Qml)
+
+# Theme tokens are generated at build time from qml/theme.js. Compiling them in removes the
+# runtime resource lookup that could silently fail and leave the UI unable to bind.
+set(AIRMESH_THEME_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/ThemeTokens.h)
+add_custom_command(
+    OUTPUT ${AIRMESH_THEME_HEADER}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+    COMMAND node ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/generate-theme-header.js
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/qml/theme.js
+            ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/generate-theme-header.js
+    COMMENT "Generating ThemeTokens.h from qml/theme.js"
+    VERBATIM
+)
+add_custom_target(airmesh-theme-tokens DEPENDS ${AIRMESH_THEME_HEADER})
+
 qt_add_executable(airmesh-server-desktop
+    ${AIRMESH_THEME_HEADER}
     src/main.cpp
     src/IpcClient.h
     src/IpcClient.cpp
@@ -19,6 +36,9 @@ qt_add_executable(airmesh-server-desktop
     src/DashboardBackend.h
     src/DashboardBackend.cpp
 )
+
+target_include_directories(airmesh-server-desktop PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+add_dependencies(airmesh-server-desktop airmesh-theme-tokens)
 
 if(WIN32)
     # Icon-only resource: embeds the AirMesh app icon. It must not contain a manifest (see C1010001).
@@ -106,6 +126,8 @@ if(AIRMESH_BUILD_QML_SMOKE)
     target_compile_definitions(airmesh-qml-smoke PRIVATE
         AIRMESH_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
     )
+    target_include_directories(airmesh-qml-smoke PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    add_dependencies(airmesh-qml-smoke airmesh-theme-tokens)
 endif()
 
 install(TARGETS airmesh-server-desktop

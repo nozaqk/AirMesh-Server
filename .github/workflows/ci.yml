@@ -304,6 +304,32 @@ jobs:
             exit 1
           fi
 
+      - name: Self-test the real desktop binary (bundled resources)
+        shell: bash
+        run: |
+          # The smoke test loads QML from the source tree; this loads from the same resource
+          # bundle the shipped app uses, which is where the launch failure originated.
+          exe=$(find desktop/build -name "airmesh-server-desktop*" -type f -perm -u+x | head -1)
+          if [ -z "$exe" ]; then
+            echo "::error::airmesh-server-desktop was not built"
+            exit 1
+          fi
+          echo "running $exe --self-test"
+          set +e
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            QT_QPA_PLATFORM=offscreen "$exe" --self-test > /tmp/selftest.log 2>&1
+          else
+            "$exe" --self-test > /tmp/selftest.log 2>&1
+          fi
+          status=$?
+          set -e
+          cat /tmp/selftest.log
+          if [ "$status" -ne 0 ] || ! grep -q "all screens loaded from the bundled resources" /tmp/selftest.log; then
+            msg=$(grep -iE "fail|error|invalid|not ready" /tmp/selftest.log | head -12 | tr '\n' ' ' | sed 's/%/%25/g')
+            echo "::error file=desktop/src/main.cpp::self-test failed: ${msg}"
+            exit 1
+          fi
+
       - name: Load every QML screen offscreen
         shell: bash
         run: |
