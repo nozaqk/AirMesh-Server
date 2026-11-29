@@ -132,7 +132,7 @@ export class VpnProfileManager {
   buildTrustBootstrapPayload({ endpointUrl, profileName = null } = {}) {
     const tlsEnabled = Boolean(this.tlsContext?.enabled);
     return {
-      schema: "bitvoid-server-profile-v1",
+      schema: "airmesh-server-profile-v1",
       serverId: this.serverId,
       displayName: profileName || this.config.displayName,
       deploymentMode: this.config.deploymentMode,

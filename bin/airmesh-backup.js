@@ -8,13 +8,13 @@ import { BackupService } from "../src/services/backupService.js";
 
 const command = process.argv[2] || "list";
 const arg = process.argv[3];
-const passphrase = process.env.BITVOID_BACKUP_PASSPHRASE || null;
+const passphrase = process.env.AIRMESH_BACKUP_PASSPHRASE || null;
 
 try {
   const config = loadConfig({
     ...process.env,
-    BITVOID_TOKEN_SECRET:
-      process.env.BITVOID_TOKEN_SECRET || "backup-cli-placeholder-secret-32chars!!"
+    AIRMESH_TOKEN_SECRET:
+      process.env.AIRMESH_TOKEN_SECRET || "backup-cli-placeholder-secret-32chars!!"
   });
   const db = openDatabase(config.databasePath);
   try {
@@ -45,7 +45,7 @@ try {
       });
       console.log(JSON.stringify(result, null, 2));
     } else {
-      console.error("Usage: node bin/bitvoid-backup.js [list|create|verify <id|path>|restore <id|path> [targetDb] [targetMedia]]");
+      console.error("Usage: node bin/airmesh-backup.js [list|create|verify <id|path>|restore <id|path> [targetDb] [targetMedia]]");
       process.exit(1);
     }
   } finally {

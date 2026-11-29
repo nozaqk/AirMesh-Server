@@ -5,28 +5,28 @@ import { randomBytes } from "node:crypto";
 import { createServerInstance } from "../../src/app.js";
 
 export async function createTestServer(extraOverrides = {}) {
-  const workDir = mkdtempSync(join(tmpdir(), "bitvoid-test-"));
+  const workDir = mkdtempSync(join(tmpdir(), "airmesh-test-"));
   const secret = randomBytes(48).toString("base64");
 
   const overrides = {
-    BITVOID_TOKEN_SECRET: secret,
-    BITVOID_HOST: "127.0.0.1",
-    BITVOID_PORT: "0",
-    BITVOID_DISPLAY_NAME: "BitVoid Test Server",
-    BITVOID_DATA_DIR: workDir,
-    BITVOID_DATABASE_PATH: join(workDir, "bitvoid.sqlite"),
-    BITVOID_MEDIA_DIR: join(workDir, "media"),
-    BITVOID_BACKUP_DIR: join(workDir, "backups"),
-    BITVOID_LOG_DIR: join(workDir, "logs"),
-    BITVOID_IPC_PATH: process.platform === "win32"
-      ? `\\\\.\\pipe\\bitvoid-test-${process.pid}-${randomBytes(8).toString("hex")}`
-      : join(workDir, "bitvoid-admin.sock"),
-    BITVOID_IPC_ENABLED: "false",
-    BITVOID_MDNS_ENABLED: "false",
-    BITVOID_LOGGER: "false",
-    BITVOID_TEST_FAST_HASH: "true",
-    BITVOID_RATE_LIMIT_MAX: "1000",
-    BITVOID_AUTH_RATE_LIMIT_MAX: "20",
+    AIRMESH_TOKEN_SECRET: secret,
+    AIRMESH_HOST: "127.0.0.1",
+    AIRMESH_PORT: "0",
+    AIRMESH_DISPLAY_NAME: "AirMesh Test Server",
+    AIRMESH_DATA_DIR: workDir,
+    AIRMESH_DATABASE_PATH: join(workDir, "airmesh.sqlite"),
+    AIRMESH_MEDIA_DIR: join(workDir, "media"),
+    AIRMESH_BACKUP_DIR: join(workDir, "backups"),
+    AIRMESH_LOG_DIR: join(workDir, "logs"),
+    AIRMESH_IPC_PATH: process.platform === "win32"
+      ? `\\\\.\\pipe\\airmesh-test-${process.pid}-${randomBytes(8).toString("hex")}`
+      : join(workDir, "airmesh-admin.sock"),
+    AIRMESH_IPC_ENABLED: "false",
+    AIRMESH_MDNS_ENABLED: "false",
+    AIRMESH_LOGGER: "false",
+    AIRMESH_TEST_FAST_HASH: "true",
+    AIRMESH_RATE_LIMIT_MAX: "1000",
+    AIRMESH_AUTH_RATE_LIMIT_MAX: "20",
     ...extraOverrides
   };
 

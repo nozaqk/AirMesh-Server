@@ -5,7 +5,7 @@ import { createTestServer } from "../helpers/testContext.js";
 import { sendAdminIpcRequest } from "../../src/ipc/adminIpcClient.js";
 
 test("Protected local IPC administration: owner-only socket, built-in default administrator with forced password change, token separation, and all dashboard controls", async () => {
-  const env = await createTestServer({ BITVOID_IPC_ENABLED: "true" });
+  const env = await createTestServer({ AIRMESH_IPC_ENABLED: "true" });
   try {
     const info = await env.listen();
     const ipcPath = info.ipc.ipcPath;
@@ -17,7 +17,7 @@ test("Protected local IPC administration: owner-only socket, built-in default ad
       const mode = statSync(ipcPath).mode & 0o777;
       assert.equal(mode, 0o600, "Admin IPC Unix socket must be chmod 0600");
     } else {
-      assert.match(ipcPath, /^\\\\\.\\pipe\\bitvoid-test-/);
+      assert.match(ipcPath, /^\\\\\.\\pipe\\airmesh-test-/);
     }
 
     // 2. The built-in default administrator exists from first start.
@@ -227,8 +227,8 @@ test("Protected local IPC administration: owner-only socket, built-in default ad
 test("explicit admin IPC socket permissions are applied to the socket", async () => {
   if (process.platform === "win32") return;
   const env = await createTestServer({
-    BITVOID_IPC_ENABLED: "true",
-    BITVOID_IPC_SOCKET_MODE: "0660"
+    AIRMESH_IPC_ENABLED: "true",
+    AIRMESH_IPC_SOCKET_MODE: "0660"
   });
   try {
     const info = await env.listen();

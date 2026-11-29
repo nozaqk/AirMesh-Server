@@ -2,10 +2,10 @@ export const SERVER_VERSION = "1.2.0";
 export const API_VERSION = "1.1.0";
 export const API_PREFIX = "/api/v1";
 export const EVENT_PROTOCOL_VERSION = 1;
-export const JWT_ISSUER = "bitvoid-server";
-export const JWT_AUDIENCE = "bitvoid-app";
-export const ADMIN_JWT_ISSUER = "bitvoid-server-admin";
-export const ADMIN_JWT_AUDIENCE = "bitvoid-desktop-dashboard";
+export const JWT_ISSUER = "airmesh-server";
+export const JWT_AUDIENCE = "airmesh-app";
+export const ADMIN_JWT_ISSUER = "airmesh-server-admin";
+export const ADMIN_JWT_AUDIENCE = "airmesh-desktop-dashboard";
 
 export const DEPLOYMENT_MODES = Object.freeze(["self-hosted", "centrally-hosted"]);
 export const NETWORK_MODES = Object.freeze(["lan", "hotspot", "vpn"]);
@@ -48,7 +48,7 @@ export const LIMITS = Object.freeze({
 });
 
 export const MDNS_CONFIG = Object.freeze({
-  PRIMARY_SERVICE_TYPE: "bitvoid-server",
+  PRIMARY_SERVICE_TYPE: "airmesh-server",
   COMPAT_SERVICE_TYPE: "http",
   DEFAULT_INSTANCE_NAME: "AirMesh Server"
 });

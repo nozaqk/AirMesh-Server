@@ -5,7 +5,7 @@ VERSION="${1:-1.2.0}"
 STAGE_DIR="${2:-dist/stage-linux}"
 OUT_DIR="${3:-dist}"
 ARCH="${DEB_ARCH:-amd64}"
-PKG_NAME="bitvoid-server"
+PKG_NAME="airmesh-server"
 BUILD_ROOT="$(mktemp -d)"
 trap 'rm -rf "$BUILD_ROOT"' EXIT
 
@@ -17,44 +17,44 @@ if [ ! -f "$STAGE_DIR/server/src/server.js" ]; then
   echo "Expected staged server at $STAGE_DIR/server/src/server.js" >&2
   exit 1
 fi
-if [ ! -x "$STAGE_DIR/desktop/bitvoid-server-desktop" ]; then
-  echo "Expected built Qt desktop binary at $STAGE_DIR/desktop/bitvoid-server-desktop" >&2
+if [ ! -x "$STAGE_DIR/desktop/airmesh-server-desktop" ]; then
+  echo "Expected built Qt desktop binary at $STAGE_DIR/desktop/airmesh-server-desktop" >&2
   exit 1
 fi
 
 mkdir -p \
   "$BUILD_ROOT/DEBIAN" \
-  "$BUILD_ROOT/opt/bitvoid-server" \
+  "$BUILD_ROOT/opt/airmesh-server" \
   "$BUILD_ROOT/lib/systemd/system" \
   "$BUILD_ROOT/usr/bin" \
   "$BUILD_ROOT/usr/share/applications" \
   "$BUILD_ROOT/usr/share/icons/hicolor/128x128/apps" \
   "$OUT_DIR"
 
-cp -a "$STAGE_DIR/runtime" "$BUILD_ROOT/opt/bitvoid-server/runtime"
-cp -a "$STAGE_DIR/server" "$BUILD_ROOT/opt/bitvoid-server/server"
-cp -a "$STAGE_DIR/desktop" "$BUILD_ROOT/opt/bitvoid-server/desktop"
-chmod 0755 "$BUILD_ROOT/opt/bitvoid-server/desktop/bitvoid-server-desktop"
-if [ -f "$BUILD_ROOT/opt/bitvoid-server/desktop/bitvoid-server-desktop.bin" ]; then
-  chmod 0755 "$BUILD_ROOT/opt/bitvoid-server/desktop/bitvoid-server-desktop.bin"
+cp -a "$STAGE_DIR/runtime" "$BUILD_ROOT/opt/airmesh-server/runtime"
+cp -a "$STAGE_DIR/server" "$BUILD_ROOT/opt/airmesh-server/server"
+cp -a "$STAGE_DIR/desktop" "$BUILD_ROOT/opt/airmesh-server/desktop"
+chmod 0755 "$BUILD_ROOT/opt/airmesh-server/desktop/airmesh-server-desktop"
+if [ -f "$BUILD_ROOT/opt/airmesh-server/desktop/airmesh-server-desktop.bin" ]; then
+  chmod 0755 "$BUILD_ROOT/opt/airmesh-server/desktop/airmesh-server-desktop.bin"
 fi
-cp packaging/linux/bitvoid-server.service "$BUILD_ROOT/lib/systemd/system/bitvoid-server.service"
-cp packaging/icons/app-icon.png "$BUILD_ROOT/usr/share/icons/hicolor/128x128/apps/bitvoid-server.png"
-ln -s /opt/bitvoid-server/desktop/bitvoid-server-desktop "$BUILD_ROOT/usr/bin/bitvoid-server-desktop"
+cp packaging/linux/airmesh-server.service "$BUILD_ROOT/lib/systemd/system/airmesh-server.service"
+cp packaging/icons/app-icon.png "$BUILD_ROOT/usr/share/icons/hicolor/128x128/apps/airmesh-server.png"
+ln -s /opt/airmesh-server/desktop/airmesh-server-desktop "$BUILD_ROOT/usr/bin/airmesh-server-desktop"
 
-cat > "$BUILD_ROOT/usr/bin/bitvoid-admin" <<'EOF'
+cat > "$BUILD_ROOT/usr/bin/airmesh-admin" <<'EOF'
 #!/usr/bin/env bash
-exec /opt/bitvoid-server/runtime/bin/node /opt/bitvoid-server/server/bin/bitvoid-admin.js "$@"
+exec /opt/airmesh-server/runtime/bin/node /opt/airmesh-server/server/bin/airmesh-admin.js "$@"
 EOF
-chmod 0755 "$BUILD_ROOT/usr/bin/bitvoid-admin"
+chmod 0755 "$BUILD_ROOT/usr/bin/airmesh-admin"
 
-cat > "$BUILD_ROOT/usr/share/applications/bitvoid-server.desktop" <<'EOF'
+cat > "$BUILD_ROOT/usr/share/applications/airmesh-server.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=AirMesh Server
 Comment=Manage your local AirMesh Server appliance
-Exec=/usr/bin/bitvoid-server-desktop
-Icon=bitvoid-server
+Exec=/usr/bin/airmesh-server-desktop
+Icon=airmesh-server
 Terminal=false
 Categories=Network;System;
 EOF
@@ -76,47 +76,47 @@ cat > "$BUILD_ROOT/DEBIAN/postinst" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! id -u bitvoid >/dev/null 2>&1; then
-  adduser --system --group --home /var/lib/bitvoid-server --no-create-home bitvoid
+if ! id -u airmesh >/dev/null 2>&1; then
+  adduser --system --group --home /var/lib/airmesh-server --no-create-home airmesh
 fi
 if [ -n "${SUDO_USER:-}" ] && id -u "$SUDO_USER" >/dev/null 2>&1; then
-  usermod -a -G bitvoid "$SUDO_USER" || true
+  usermod -a -G airmesh "$SUDO_USER" || true
 fi
 
-mkdir -p /var/lib/bitvoid-server /var/lib/bitvoid-server/logs
-chown -R bitvoid:bitvoid /var/lib/bitvoid-server
-chmod 0750 /var/lib/bitvoid-server
+mkdir -p /var/lib/airmesh-server /var/lib/airmesh-server/logs
+chown -R airmesh:airmesh /var/lib/airmesh-server
+chmod 0750 /var/lib/airmesh-server
 
-ENV_FILE="/var/lib/bitvoid-server/server.env"
+ENV_FILE="/var/lib/airmesh-server/server.env"
 NEEDS_ENV=0
 if [ ! -f "$ENV_FILE" ]; then
   NEEDS_ENV=1
-elif ! grep -Eq '^BITVOID_TOKEN_SECRET=.{32,}$' "$ENV_FILE"; then
+elif ! grep -Eq '^AIRMESH_TOKEN_SECRET=.{32,}$' "$ENV_FILE"; then
   NEEDS_ENV=1
 fi
 
 if [ "$NEEDS_ENV" -eq 1 ]; then
   SECRET="$(openssl rand -base64 48 | tr -d '\r\n')"
   cat > "$ENV_FILE" <<ENV
-BITVOID_TOKEN_SECRET=${SECRET}
-BITVOID_HOST=0.0.0.0
-BITVOID_PORT=8787
-BITVOID_DISPLAY_NAME=AirMesh Local Server
-BITVOID_USE_OS_DATA_DIR=true
-BITVOID_DATA_DIR=/var/lib/bitvoid-server
-BITVOID_IPC_SOCKET_MODE=0660
-BITVOID_ENROLLMENT_FILE_MODE=0640
-BITVOID_DEPLOYMENT_MODE=self-hosted
-BITVOID_NETWORK_MODE=lan
+AIRMESH_TOKEN_SECRET=${SECRET}
+AIRMESH_HOST=0.0.0.0
+AIRMESH_PORT=8787
+AIRMESH_DISPLAY_NAME=AirMesh Local Server
+AIRMESH_USE_OS_DATA_DIR=true
+AIRMESH_DATA_DIR=/var/lib/airmesh-server
+AIRMESH_IPC_SOCKET_MODE=0660
+AIRMESH_ENROLLMENT_FILE_MODE=0640
+AIRMESH_DEPLOYMENT_MODE=self-hosted
+AIRMESH_NETWORK_MODE=lan
 ENV
 fi
-chown bitvoid:bitvoid "$ENV_FILE"
+chown airmesh:airmesh "$ENV_FILE"
 chmod 0600 "$ENV_FILE"
 
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
   systemctl daemon-reload || true
-  systemctl enable bitvoid-server.service || true
-  systemctl restart bitvoid-server.service || true
+  systemctl enable airmesh-server.service || true
+  systemctl restart airmesh-server.service || true
 fi
 EOF
 
@@ -125,8 +125,8 @@ cat > "$BUILD_ROOT/DEBIAN/prerm" <<'EOF'
 set -euo pipefail
 
 if [ "${1:-}" = "remove" ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
-  systemctl stop bitvoid-server.service || true
-  systemctl disable bitvoid-server.service || true
+  systemctl stop airmesh-server.service || true
+  systemctl disable airmesh-server.service || true
 fi
 EOF
 

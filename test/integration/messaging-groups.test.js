@@ -92,7 +92,7 @@ test("Direct & group conversations, membership authorization, idempotency, edits
 
     // 3. Alice sends a message with clientMessageId (offline retry idempotency!)
     const msgPayload = {
-      body: "Hello Bob over BitVoid!",
+      body: "Hello Bob over AirMesh!",
       clientMessageId: "offline-queue-001"
     };
     const send1 = await (
@@ -126,7 +126,7 @@ test("Direct & group conversations, membership authorization, idempotency, edits
     const liveMsgEvent = bobEvents.find((e) => e.type === "message.created");
     assert.ok(liveMsgEvent, "Bob should receive message.created in real time over WebSocket");
     assert.equal(liveMsgEvent.payload.message.id, send1.data.message.id);
-    assert.equal(liveMsgEvent.payload.message.body, "Hello Bob over BitVoid!");
+    assert.equal(liveMsgEvent.payload.message.body, "Hello Bob over AirMesh!");
 
     // 4. Bob posts delivered + read receipts
     const receiptRes = await fetch(

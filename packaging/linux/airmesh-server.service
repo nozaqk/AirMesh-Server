@@ -1,0 +1,27 @@
+[Unit]
+Description=AirMesh Server Background Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=airmesh
+Group=airmesh
+WorkingDirectory=/opt/airmesh-server/server
+Environment=NODE_ENV=production
+Environment=AIRMESH_USE_OS_DATA_DIR=true
+Environment=AIRMESH_DATA_DIR=/var/lib/airmesh-server
+Environment=AIRMESH_IPC_SOCKET_MODE=0660
+Environment=AIRMESH_ENROLLMENT_FILE_MODE=0640
+Environment=DOTENV_CONFIG_PATH=/var/lib/airmesh-server/server.env
+ExecStart=/opt/airmesh-server/runtime/bin/node /opt/airmesh-server/server/src/server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/airmesh-server
+
+[Install]
+WantedBy=multi-user.target

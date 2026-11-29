@@ -1,7 +1,7 @@
 ; AirMesh Server Windows Installer (Inno Setup 6+)
 ; Bundles: pinned Node.js runtime, AirMesh Server core, native Qt 6 Desktop Dashboard,
 ; Start Menu shortcuts, and Windows Service lifecycle integration.
-; Upgrades and uninstalls NEVER delete %ProgramData%\BitVoidServer user data automatically.
+; Upgrades and uninstalls NEVER delete %ProgramData%\AirMeshServer user data automatically.
 
 #ifndef MyAppVersion
   #define MyAppVersion "1.2.0"
@@ -12,9 +12,9 @@ AppId={{8D4F62C1-4287-4929-9F6B-74C9C1F3B82A}
 AppName=AirMesh Server
 AppVersion={#MyAppVersion}
 AppPublisher=AirMesh
-DefaultDirName={autopf}\BitVoid Server
+DefaultDirName={autopf}\AirMesh Server
 SetupIconFile=..\..\desktop\resources\airmesh.ico
-UninstallDisplayIcon={app}\desktop\bitvoid-server-desktop.exe
+UninstallDisplayIcon={app}\desktop\airmesh-server-desktop.exe
 DefaultGroupName=AirMesh Server
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
@@ -35,16 +35,16 @@ Source: "stop-previous-service.ps1"; DestDir: "{tmp}"; Flags: dontcopy deleteaft
 Source: "..\..\dist\stage-windows\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\AirMesh Server"; Filename: "{app}\desktop\bitvoid-server-desktop.exe"
+Name: "{group}\AirMesh Server"; Filename: "{app}\desktop\airmesh-server-desktop.exe"
 Name: "{group}\Uninstall AirMesh Server"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\AirMesh Server"; Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Tasks: desktopicon
+Name: "{autodesktop}\AirMesh Server"; Filename: "{app}\desktop\airmesh-server-desktop.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut for AirMesh Server"; GroupDescription: "Additional shortcuts:"
 Name: "installservice"; Description: "Install and start AirMesh Server background Windows Service"; GroupDescription: "Background service:"
 
 [Run]
-Filename: "{app}\desktop\bitvoid-server-desktop.exe"; Description: "Launch AirMesh Server"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\desktop\airmesh-server-desktop.exe"; Description: "Launch AirMesh Server"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\packaging\windows\install-service.ps1"" -Action uninstall -InstallDir ""{app}"""; Flags: runhidden waituntilterminated
@@ -65,7 +65,7 @@ begin
     StopLog := ExpandConstant('{tmp}\airmesh-stop.log');
     PowerShellParams := '-NoProfile -ExecutionPolicy Bypass -File "' +
       ExpandConstant('{tmp}\stop-previous-service.ps1') +
-      '" -ServiceName BitVoidServer -InstallDir "' + ExpandConstant('{app}') +
+      '" -ServiceName AirMeshServer -InstallDir "' + ExpandConstant('{app}') +
       '" -LogPath "' + StopLog + '"';
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       PowerShellParams, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then

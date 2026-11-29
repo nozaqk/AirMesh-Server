@@ -1,24 +1,24 @@
 {
-  "name": "bitvoid-server",
+  "name": "airmesh-server",
   "version": "1.2.0",
   "private": true,
-  "description": "Cross-platform local-first BitVoid application Server and administration runtime",
+  "description": "Cross-platform local-first AirMesh application Server and administration runtime",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
   },
   "bin": {
-    "bitvoid-server": "./src/server.js",
-    "bitvoid-admin": "./bin/bitvoid-admin.js",
-    "bitvoid-migrate": "./bin/bitvoid-migrate.js",
-    "bitvoid-backup": "./bin/bitvoid-backup.js"
+    "airmesh-server": "./src/server.js",
+    "airmesh-admin": "./bin/airmesh-admin.js",
+    "airmesh-migrate": "./bin/airmesh-migrate.js",
+    "airmesh-backup": "./bin/airmesh-backup.js"
   },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "admin": "node bin/bitvoid-admin.js",
-    "migrate": "node bin/bitvoid-migrate.js",
-    "backup": "node bin/bitvoid-backup.js",
+    "admin": "node bin/airmesh-admin.js",
+    "migrate": "node bin/airmesh-migrate.js",
+    "backup": "node bin/airmesh-backup.js",
     "check": "node scripts/check-syntax.js",
     "test": "node --test test/unit/*.test.js test/contract/*.test.js test/integration/*.test.js test/security/*.test.js",
     "test:unit": "node --test test/unit/*.test.js",

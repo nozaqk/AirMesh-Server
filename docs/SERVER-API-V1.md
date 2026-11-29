@@ -1,11 +1,11 @@
 # AirMesh Server API v1 — Authoritative Contract
 
 **Version:** `1.1.0`  
-**Status:** Implemented and verified by automated unit, contract, integration, and security tests in `nozaqk/Bitvoid-Server`.
+**Status:** Implemented and verified by automated unit, contract, integration, and security tests in `nozaqk/AirMesh-Server`.
 
-This specification is the single authoritative API contract for AirMesh Server (self-hosted and centrally hosted deployments) and the native AirMesh Android client (`nozaqk/BitVoid`).
+This specification is the single authoritative API contract for AirMesh Server (self-hosted and centrally hosted deployments) and the native AirMesh Android client (`nozaqk/AirMesh`).
 
-> **Architecture boundary:** This HTTP/WebSocket API serves end-user Node clients (Android). Server-wide administration is **NOT** exposed over HTTP/WebSocket; all Server administration runs exclusively through the protected local IPC channel (Unix domain socket `0600` / Windows named pipe) used by the native Qt 6 Desktop Dashboard and `bitvoid-admin` CLI.
+> **Architecture boundary:** This HTTP/WebSocket API serves end-user Node clients (Android). Server-wide administration is **NOT** exposed over HTTP/WebSocket; all Server administration runs exclusively through the protected local IPC channel (Unix domain socket `0600` / Windows named pipe) used by the native Qt 6 Desktop Dashboard and `airmesh-admin` CLI.
 
 ---
 
@@ -13,8 +13,8 @@ This specification is the single authoritative API contract for AirMesh Server (
 
 - **Default port:** TCP `8787`, default bind `0.0.0.0`.
 - **Local HTTP / WS:** `http://HOST:8787`, `ws://HOST:8787/api/v1/events` (trusted private LAN only).
-- **TLS (HTTPS / WSS):** Enabled via `BITVOID_TLS_CERT` and `BITVOID_TLS_KEY`. Required for untrusted networks, multi-site VPNs, and centrally hosted deployments.
-- **mDNS / DNS-SD (link-local only):** Advertises `_bitvoid-server._tcp` (canonical) and `_http._tcp` (compatibility) with TXT fields `serverId`, `api=v1`, `version`, `tls`, `mode`, `name`. Automatically disabled in `vpn` mode.
+- **TLS (HTTPS / WSS):** Enabled via `AIRMESH_TLS_CERT` and `AIRMESH_TLS_KEY`. Required for untrusted networks, multi-site VPNs, and centrally hosted deployments.
+- **mDNS / DNS-SD (link-local only):** Advertises `_airmesh-server._tcp` (canonical) and `_http._tcp` (compatibility) with TXT fields `serverId`, `api=v1`, `version`, `tls`, `mode`, `name`. Automatically disabled in `vpn` mode.
 - **Identity verification:** Discovery is advisory. Clients must verify `GET /api/v1/server/info` (or `GET /api/v1/server/trust-bundle`) and pin `serverId` (and `tls.fingerprint256` when TLS is enabled).
 
 ---
@@ -32,7 +32,7 @@ This specification is the single authoritative API contract for AirMesh Server (
     "meta": { "requestId": "req-1", "serverTime": "2026-11-27T18:00:00.000Z" }
   }
   ```
-- Backward-compatible top-level payloads preserved for Android `BitVoidAccountAuth`:
+- Backward-compatible top-level payloads preserved for Android `AirMeshAccountAuth`:
   - `GET /api/v1/health`: `{ ok, status, apiVersion, serverVersion, serverId, uptimeSeconds }`
   - `POST /api/v1/account/register`: `{ account, node, device, token, refreshToken, expiresAt, refreshExpiresAt, masterPassphrase }`
   - `POST /api/v1/account/login`: `{ account, node, device, token, refreshToken, expiresAt, refreshExpiresAt }`
@@ -152,14 +152,14 @@ This specification is the single authoritative API contract for AirMesh Server (
 
 ---
 
-## 4. Android Client Migration Notes (`nozaqk/BitVoid`)
+## 4. Android Client Migration Notes (`nozaqk/AirMesh`)
 
 When updating the Android client repository against this Server contract:
 
 > Full Phase 3 conformance plan, component migration map, error behaviour, and exit criteria: [`docs/ANDROID-INTEGRATION.md`](./ANDROID-INTEGRATION.md).
 
-1. Keep `BitVoidAccountAuth` calling `/api/v1/account/register`, `/login`, `/recover` and persist `refreshToken` + `device.id` in Keystore-backed storage alongside the access `token`.
-2. Replace legacy `/api/v1/pairing/request` and `/api/v1/users/register` calls in `BitVoidLocalApi` with the unified account/device session token and `/api/v1/devices`, `/api/v1/conversations`, `/api/v1/channels`, `/api/v1/live-classes`, `/api/v1/attachments`, and `/api/v1/sync/*`.
+1. Keep `AirMeshAccountAuth` calling `/api/v1/account/register`, `/login`, `/recover` and persist `refreshToken` + `device.id` in Keystore-backed storage alongside the access `token`.
+2. Replace legacy `/api/v1/pairing/request` and `/api/v1/users/register` calls in `AirMeshLocalApi` with the unified account/device session token and `/api/v1/devices`, `/api/v1/conversations`, `/api/v1/channels`, `/api/v1/live-classes`, `/api/v1/attachments`, and `/api/v1/sync/*`.
 3. Parse `/api/v1/me` from `data.account`, `data.node`, `data.device`, and `data.session`.
-4. Standardize mDNS discovery on `_bitvoid-server._tcp` (with `_http._tcp` fallback) and verify `serverId` + `tls.fingerprint256` from `/api/v1/server/trust-bundle` for trusted LAN/Hotspot/VPN Server profiles.
-5. Migrate local cached messages & outbox items to `/api/v1/sync/outbox` before retiring the legacy embedded `BitVoidLocalServer`.
+4. Standardize mDNS discovery on `_airmesh-server._tcp` (with `_http._tcp` fallback) and verify `serverId` + `tls.fingerprint256` from `/api/v1/server/trust-bundle` for trusted LAN/Hotspot/VPN Server profiles.
+5. Migrate local cached messages & outbox items to `/api/v1/sync/outbox` before retiring the legacy embedded `AirMeshLocalServer`.

@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 
 const artifactsDir = resolve(process.argv[2] || "./dist");
 const version = (process.argv[3] || process.env.RELEASE_VERSION || "1.2.0").replace(/^v/, "");
-const releaseNotes = process.argv[4] || `BitVoid Server v${version}`;
+const releaseNotes = process.argv[4] || `AirMesh Server v${version}`;
 
 if (!existsSync(artifactsDir)) {
   console.error(`Artifacts directory not found: ${artifactsDir}`);

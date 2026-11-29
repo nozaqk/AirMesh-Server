@@ -249,7 +249,7 @@ export class HotspotManager {
     };
   }
 
-  async startHotspot({ ssid = "BitVoid-Local", passphrase = null, interfaceName = null, actorId = "admin" } = {}) {
+  async startHotspot({ ssid = "AirMesh-Local", passphrase = null, interfaceName = null, actorId = "admin" } = {}) {
     const capability = await this.detectCapability();
     if (!capability.supported) {
       const err = new Error(capability.reason || "Wi-Fi hotspot mode is not supported on this host.");
@@ -272,8 +272,8 @@ export class HotspotManager {
         throw new Error("Invalid Wi-Fi interface name.");
       }
 
-      const conName = "bitvoid-hotspot";
-      // Remove any previous bitvoid-hotspot profile cleanly before activating.
+      const conName = "airmesh-hotspot";
+      // Remove any previous airmesh-hotspot profile cleanly before activating.
       await this.runCommand("nmcli", ["connection", "delete", conName]);
 
       const res = await this.runCommand("nmcli", [

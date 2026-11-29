@@ -15,7 +15,7 @@ const MAX_IPC_LINE_BYTES = 1024 * 1024; // 1 MiB per JSON-RPC frame
  * - Listens ONLY on a local Unix domain socket (0600 by default; optional 0660 for an explicitly configured admin group) or Windows Named Pipe.
  * - NEVER exposed on the public LAN/Internet HTTP port.
  * - Speaks newline-delimited JSON-RPC 2.0 so both the native Qt 6 Desktop Dashboard (QLocalSocket)
- *   and the `bitvoid-admin` CLI share one exact management protocol.
+ *   and the `airmesh-admin` CLI share one exact management protocol.
  */
 export class AdminIpcServer {
   constructor({ ctx, onShutdownRequested = null }) {
@@ -364,7 +364,7 @@ export class AdminIpcServer {
 
       case "network.hotspot.start":
         return hotspotManager.startHotspot({
-          ssid: params.ssid || "BitVoid-Local",
+          ssid: params.ssid || "AirMesh-Local",
           passphrase: params.passphrase || null,
           interfaceName: params.interfaceName || null,
           actorId: adminId

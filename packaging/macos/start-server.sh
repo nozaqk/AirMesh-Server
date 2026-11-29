@@ -5,7 +5,7 @@ umask 077
 RESOURCES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NODE_BIN="$RESOURCES_DIR/runtime/bin/node"
 SERVER_ENTRY="$RESOURCES_DIR/server/src/server.js"
-DATA_DIR="$HOME/Library/Application Support/BitVoidServer"
+DATA_DIR="$HOME/Library/Application Support/AirMeshServer"
 ENV_FILE="$DATA_DIR/server.env"
 
 if [[ ! -x "$NODE_BIN" ]]; then
@@ -23,7 +23,7 @@ chmod 700 "$DATA_DIR"
 NEEDS_ENV=0
 if [[ ! -f "$ENV_FILE" ]]; then
   NEEDS_ENV=1
-elif ! grep -Eq '^BITVOID_TOKEN_SECRET=.{32,}$' "$ENV_FILE"; then
+elif ! grep -Eq '^AIRMESH_TOKEN_SECRET=.{32,}$' "$ENV_FILE"; then
   NEEDS_ENV=1
 fi
 
@@ -35,19 +35,19 @@ if [[ "$NEEDS_ENV" -eq 1 ]]; then
   fi
 
   cat > "$ENV_FILE" <<ENVEOF
-BITVOID_TOKEN_SECRET=$TOKEN_SECRET
-BITVOID_USE_OS_DATA_DIR=true
-BITVOID_DATA_DIR=$DATA_DIR
-BITVOID_HOST=0.0.0.0
-BITVOID_PORT=8787
-BITVOID_DISPLAY_NAME=AirMesh Local Server
-BITVOID_DEPLOYMENT_MODE=self-hosted
-BITVOID_NETWORK_MODE=lan
+AIRMESH_TOKEN_SECRET=$TOKEN_SECRET
+AIRMESH_USE_OS_DATA_DIR=true
+AIRMESH_DATA_DIR=$DATA_DIR
+AIRMESH_HOST=0.0.0.0
+AIRMESH_PORT=8787
+AIRMESH_DISPLAY_NAME=AirMesh Local Server
+AIRMESH_DEPLOYMENT_MODE=self-hosted
+AIRMESH_NETWORK_MODE=lan
 ENVEOF
 fi
 
 chmod 600 "$ENV_FILE"
 export DOTENV_CONFIG_PATH="$ENV_FILE"
-export BITVOID_USE_OS_DATA_DIR="true"
-export BITVOID_DATA_DIR="$DATA_DIR"
+export AIRMESH_USE_OS_DATA_DIR="true"
+export AIRMESH_DATA_DIR="$DATA_DIR"
 exec "$NODE_BIN" "$SERVER_ENTRY"

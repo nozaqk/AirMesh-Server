@@ -329,7 +329,7 @@ export async function createServerInstance({ config = null, env = process.env, o
     },
     async start() {
       const strictPort =
-        String(overrides.BITVOID_STRICT_PORT ?? env.BITVOID_STRICT_PORT ?? "")
+        String(overrides.AIRMESH_STRICT_PORT ?? env.AIRMESH_STRICT_PORT ?? "")
           .trim()
           .toLowerCase() === "true";
       const targetPort = await resolveBindablePort({

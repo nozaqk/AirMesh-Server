@@ -100,7 +100,7 @@ jobs:
           mkdir -p dist/stage-linux/server dist/stage-linux/desktop dist/stage-linux/runtime/bin
           cp -a package.json package-lock.json src bin node_modules dist/stage-linux/server/
           chmod +x packaging/linux/stage-qt-runtime.sh
-          ./packaging/linux/stage-qt-runtime.sh desktop/build/bitvoid-server-desktop dist/stage-linux/desktop
+          ./packaging/linux/stage-qt-runtime.sh desktop/build/airmesh-server-desktop dist/stage-linux/desktop
           cp "$(which node)" dist/stage-linux/runtime/bin/node
 
       - name: Build DEB package
@@ -112,9 +112,9 @@ jobs:
         run: |
           mkdir -p ~/rpmbuild/{SOURCES,SPECS,RPMS}
           cp -a dist/stage-linux ~/rpmbuild/SOURCES/stage-linux
-          cp packaging/linux/bitvoid-server.service ~/rpmbuild/SOURCES/
+          cp packaging/linux/airmesh-server.service ~/rpmbuild/SOURCES/
           cp packaging/icons/app-icon.png ~/rpmbuild/SOURCES/
-          rpmbuild -bb packaging/linux/bitvoid-server.spec --define "pkg_version ${{ needs.verify.outputs.version }}"
+          rpmbuild -bb packaging/linux/airmesh-server.spec --define "pkg_version ${{ needs.verify.outputs.version }}"
           cp ~/rpmbuild/RPMS/*/*.rpm "dist/AirMesh-Server-${{ needs.verify.outputs.version }}-linux-x86_64.rpm"
 
       - name: Build AppImage
@@ -164,7 +164,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist\stage-windows\server, dist\stage-windows\desktop, dist\stage-windows\runtime, dist\stage-windows\packaging\windows | Out-Null
           Copy-Item -Recurse package.json, package-lock.json, src, bin, node_modules dist\stage-windows\server\
-          Copy-Item desktop\build\Release\bitvoid-server-desktop.exe dist\stage-windows\desktop\
+          Copy-Item desktop\build\Release\airmesh-server-desktop.exe dist\stage-windows\desktop\
           Copy-Item (Get-Command node).Source dist\stage-windows\runtime\node.exe
           Copy-Item packaging\windows\install-service.ps1 dist\stage-windows\packaging\windows\
           Copy-Item packaging\windows\WinSW-LICENSE.txt dist\stage-windows\WinSW-LICENSE.txt
@@ -175,12 +175,12 @@ jobs:
           $asset = $release.assets | Where-Object { $_.name -eq "WinSW-x64.exe" } | Select-Object -First 1
           if (-not $asset) { throw "Pinned WinSW x64 release asset was not found." }
           if ($asset.digest -notmatch "^sha256:[A-Fa-f0-9]{64}$") { throw "WinSW release asset has no valid published SHA-256 digest." }
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile dist\stage-windows\BitVoidServer.exe
-          $actual = (Get-FileHash dist\stage-windows\BitVoidServer.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile dist\stage-windows\AirMeshServer.exe
+          $actual = (Get-FileHash dist\stage-windows\AirMeshServer.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $expected = $asset.digest.Substring(7).ToLowerInvariant()
           if ($actual -ne $expected) { throw "WinSW SHA-256 verification failed." }
-          Copy-Item packaging\windows\BitVoidServer.xml dist\stage-windows\BitVoidServer.xml
-          windeployqt --qmldir desktop\qml dist\stage-windows\desktop\bitvoid-server-desktop.exe
+          Copy-Item packaging\windows\AirMeshServer.xml dist\stage-windows\AirMeshServer.xml
+          windeployqt --qmldir desktop\qml dist\stage-windows\desktop\airmesh-server-desktop.exe
           $vcRedistDirs = Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
           if ($vcRedistDirs -and $vcRedistDirs.Count -gt 0) {
             Copy-Item -Path (Join-Path $vcRedistDirs[0].FullName "*.dll") -Destination dist\stage-windows\desktop\ -Force
@@ -189,7 +189,7 @@ jobs:
       - name: Build Inno Setup Installer EXE
         shell: pwsh
         run: |
-          iscc /DMyAppVersion=${{ needs.verify.outputs.version }} packaging\windows\bitvoid-server.iss
+          iscc /DMyAppVersion=${{ needs.verify.outputs.version }} packaging\windows\airmesh-server.iss
 
       - name: Optional Authenticode signing when certificate secret is configured
         env:
@@ -238,12 +238,12 @@ jobs:
       - name: Stage macOS app bundle with pinned Node runtime & macdeployqt
         run: |
           mkdir -p dist/stage-macos
-          cp -a desktop/build/bitvoid-server-desktop.app "dist/stage-macos/AirMesh Server.app"
+          cp -a desktop/build/airmesh-server-desktop.app "dist/stage-macos/AirMesh Server.app"
           RESOURCES="dist/stage-macos/AirMesh Server.app/Contents/Resources"
           mkdir -p "$RESOURCES/server" "$RESOURCES/runtime/bin"
           cp -a package.json package-lock.json src bin node_modules "$RESOURCES/server/"
           cp "$(which node)" "$RESOURCES/runtime/bin/node"
-          cp packaging/macos/com.bitvoid.server.plist "$RESOURCES/com.bitvoid.server.plist"
+          cp packaging/macos/com.airmesh.server.plist "$RESOURCES/com.airmesh.server.plist"
           cp packaging/macos/start-server.sh "$RESOURCES/start-server.sh"
           chmod 0755 "$RESOURCES/start-server.sh"
           ICONSET_DIR="$(mktemp -d)/AirMesh.iconset"
@@ -317,7 +317,7 @@ jobs:
 
           ### What's Fixed & Improved in v${VER}
           - **Service Startup & Resilience**: Automatic port fallback when TCP \`8787\` is reserved or occupied (\`EACCES\` / \`EADDRINUSE\`), async mDNS (\`UDP 5353\`) error isolation, BOM-safe \`server.env\` decoding & self-healing validation, LF/CRLF-safe SQLite migration checksums, and persistent WinSW multi-stage failure recovery.
-          - **Pre-IPC Bootstrap Diagnostics**: Early startup/crash events are persisted directly to \`bitvoid-server.log\`, and the Desktop app surfaces offline logs across \`bitvoid-server.log\`, Windows \`service-logs\\BitVoidServer.{err,out,wrapper}.log\`, macOS \`/tmp/bitvoid-server.*.log\`, and Linux \`systemd\` journal.
+          - **Pre-IPC Bootstrap Diagnostics**: Early startup/crash events are persisted directly to \`airmesh-server.log\`, and the Desktop app surfaces offline logs across \`airmesh-server.log\`, Windows \`service-logs\\AirMeshServer.{err,out,wrapper}.log\`, macOS \`/tmp/airmesh-server.*.log\`, and Linux \`systemd\` journal.
           - **Clear Local IPC & Service Lifecycle UX**: Replaced cryptic Qt \`QLocalSocket::connectToServer: Invalid name\` errors with clear service status guidance, added asynchronous startup readiness polling on **Start Service**, and added self-healing service installation fallbacks across Windows, macOS, and Linux.
           - **Cross-Platform Packaging**: Bundled Qt 6 shared libraries/plugins/QML for Linux \`.deb\`/\`.rpm\`/\`.AppImage\`, aligned macOS \`AirMesh Server.app\` bundle & code signing, and included SHA-256 verification (\`SHA256SUMS.txt\` & \`release-manifest.json\`).
           NOTES

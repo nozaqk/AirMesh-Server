@@ -10,8 +10,8 @@ if [[ ! -f "$DESKTOP_BIN" ]]; then
 fi
 
 mkdir -p "$STAGE_DESKTOP_DIR/lib" "$STAGE_DESKTOP_DIR/plugins" "$STAGE_DESKTOP_DIR/qml"
-cp -f "$DESKTOP_BIN" "$STAGE_DESKTOP_DIR/bitvoid-server-desktop.bin"
-chmod 0755 "$STAGE_DESKTOP_DIR/bitvoid-server-desktop.bin"
+cp -f "$DESKTOP_BIN" "$STAGE_DESKTOP_DIR/airmesh-server-desktop.bin"
+chmod 0755 "$STAGE_DESKTOP_DIR/airmesh-server-desktop.bin"
 
 QT_ROOT=""
 if [[ -n "${Qt6_DIR:-}" && -d "${Qt6_DIR}" ]]; then
@@ -100,7 +100,7 @@ if [[ -n "$QT_ROOT" ]]; then
     done < <(LD_LIBRARY_PATH="$QT_LIB_DIR:${LD_LIBRARY_PATH:-}" ldd "$target" 2>/dev/null | awk '/=> \// { print $3 }')
   }
 
-  copy_ldd_qt_deps "$STAGE_DESKTOP_DIR/bitvoid-server-desktop.bin"
+  copy_ldd_qt_deps "$STAGE_DESKTOP_DIR/airmesh-server-desktop.bin"
   for pass in 1 2 3; do
     while IFS= read -r -d '' so_file; do
       copy_ldd_qt_deps "$so_file"
@@ -108,13 +108,13 @@ if [[ -n "$QT_ROOT" ]]; then
   done
 fi
 
-cat > "$STAGE_DESKTOP_DIR/bitvoid-server-desktop" <<'EOF'
+cat > "$STAGE_DESKTOP_DIR/airmesh-server-desktop" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export LD_LIBRARY_PATH="${HERE}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 export QT_PLUGIN_PATH="${HERE}/plugins${QT_PLUGIN_PATH:+:${QT_PLUGIN_PATH}}"
 export QML2_IMPORT_PATH="${HERE}/qml${QML2_IMPORT_PATH:+:${QML2_IMPORT_PATH}}"
-exec "${HERE}/bitvoid-server-desktop.bin" "$@"
+exec "${HERE}/airmesh-server-desktop.bin" "$@"
 EOF
-chmod 0755 "$STAGE_DESKTOP_DIR/bitvoid-server-desktop"
+chmod 0755 "$STAGE_DESKTOP_DIR/airmesh-server-desktop"

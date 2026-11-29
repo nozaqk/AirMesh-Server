@@ -15,30 +15,30 @@ IpcClient::IpcClient(QObject *parent)
 }
 
 QString IpcClient::resolveDefaultIpcPath() {
-    const QByteArray envPath = qgetenv("BITVOID_IPC_PATH");
+    const QByteArray envPath = qgetenv("AIRMESH_IPC_PATH");
     if (!envPath.isEmpty()) {
         return QString::fromUtf8(envPath);
     }
 #ifdef Q_OS_WIN
-    return QStringLiteral("\\\\.\\pipe\\bitvoid-server-admin");
+    return QStringLiteral("\\\\.\\pipe\\airmesh-server-admin");
 #elif defined(Q_OS_MACOS)
-    const QString dataDir = QDir::home().filePath(QStringLiteral("Library/Application Support/BitVoidServer"));
-    return QDir(dataDir).filePath(QStringLiteral("bitvoid-admin.sock"));
+    const QString dataDir = QDir::home().filePath(QStringLiteral("Library/Application Support/AirMeshServer"));
+    return QDir(dataDir).filePath(QStringLiteral("airmesh-admin.sock"));
 #else
-    const QByteArray envDataDir = qgetenv("BITVOID_DATA_DIR");
+    const QByteArray envDataDir = qgetenv("AIRMESH_DATA_DIR");
     if (!envDataDir.isEmpty()) {
-        return QDir(QString::fromUtf8(envDataDir)).filePath(QStringLiteral("bitvoid-admin.sock"));
+        return QDir(QString::fromUtf8(envDataDir)).filePath(QStringLiteral("airmesh-admin.sock"));
     }
     const QString xdg = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    const QString systemSocket = QStringLiteral("/var/lib/bitvoid-server/bitvoid-admin.sock");
-    const QString userSocket = QDir(xdg + QStringLiteral("/bitvoid-server")).filePath(QStringLiteral("bitvoid-admin.sock"));
+    const QString systemSocket = QStringLiteral("/var/lib/airmesh-server/airmesh-admin.sock");
+    const QString userSocket = QDir(xdg + QStringLiteral("/airmesh-server")).filePath(QStringLiteral("airmesh-admin.sock"));
     if (QFileInfo::exists(systemSocket)) {
         return systemSocket;
     }
     if (QFileInfo::exists(userSocket)) {
         return userSocket;
     }
-    if (QFileInfo::exists(QStringLiteral("/var/lib/bitvoid-server"))) {
+    if (QFileInfo::exists(QStringLiteral("/var/lib/airmesh-server"))) {
         return systemSocket;
     }
     return userSocket;
@@ -106,7 +106,7 @@ void IpcClient::sendRequest(const QString &method,
     };
 
     connect(timer, &QTimer::timeout, socket, [finish]() {
-        finish(false, QJsonObject{}, QStringLiteral("Timed out waiting for response from local BitVoid Server IPC."));
+        finish(false, QJsonObject{}, QStringLiteral("Timed out waiting for response from local AirMesh Server IPC."));
     });
 
     connect(socket, &QLocalSocket::connected, socket, [socket, wire]() {
@@ -164,7 +164,7 @@ void IpcClient::sendRequest(const QString &method,
     });
 
     timer->start(timeoutMs);
-    // QLocalSocket expects the bare pipe name on Windows ("bitvoid-server-admin"), not the full
+    // QLocalSocket expects the bare pipe name on Windows ("airmesh-server-admin"), not the full
     // "\\\\.\\pipe\\..." path that the Node server listens on. Passing the full path fails with "Invalid name".
     QString serverName = targetPath;
     const QString pipePrefix = QStringLiteral("\\\\.\\pipe\\");

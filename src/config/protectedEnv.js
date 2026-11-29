@@ -6,17 +6,17 @@ import { join, resolve, win32 } from "node:path";
 /**
  * Resolve the protected environment file for this process.
  *
- * Order: an explicit DOTENV_CONFIG_PATH, then BITVOID_ENV_FILE, then (on Windows only)
+ * Order: an explicit DOTENV_CONFIG_PATH, then AIRMESH_ENV_FILE, then (on Windows only)
  * server.env inside the protected ProgramData data directory the installer creates.
  * Returns null when no protected file applies (for example Linux, where systemd's
  * EnvironmentFile supplies the variables).
  */
 export function resolveProtectedEnvFile(env = process.env, platform = process.platform) {
   if (env.DOTENV_CONFIG_PATH) return env.DOTENV_CONFIG_PATH;
-  if (env.BITVOID_ENV_FILE) return env.BITVOID_ENV_FILE;
+  if (env.AIRMESH_ENV_FILE) return env.AIRMESH_ENV_FILE;
   if (platform === "win32") {
     const base = env.ProgramData || env.PROGRAMDATA || "C:\\ProgramData";
-    return win32.join(base, "BitVoidServer", "server.env");
+    return win32.join(base, "AirMeshServer", "server.env");
   }
   return null;
 }
@@ -24,25 +24,25 @@ export function resolveProtectedEnvFile(env = process.env, platform = process.pl
 /**
  * Resolve the disk log directory before full config validation runs so early startup
  * errors (missing secret, bad env value, port conflict, DB error) are still persisted
- * to bitvoid-server.log for offline desktop diagnostics.
+ * to airmesh-server.log for offline desktop diagnostics.
  */
 export function resolveBootstrapLogDir(env = process.env, platform = process.platform) {
-  if (env.BITVOID_LOG_DIR && String(env.BITVOID_LOG_DIR).trim()) {
-    return resolve(String(env.BITVOID_LOG_DIR).trim());
+  if (env.AIRMESH_LOG_DIR && String(env.AIRMESH_LOG_DIR).trim()) {
+    return resolve(String(env.AIRMESH_LOG_DIR).trim());
   }
-  if (env.BITVOID_DATA_DIR && String(env.BITVOID_DATA_DIR).trim()) {
-    return join(resolve(String(env.BITVOID_DATA_DIR).trim()), "logs");
+  if (env.AIRMESH_DATA_DIR && String(env.AIRMESH_DATA_DIR).trim()) {
+    return join(resolve(String(env.AIRMESH_DATA_DIR).trim()), "logs");
   }
-  if (env.BITVOID_USE_OS_DATA_DIR === "true" || platform === "win32") {
+  if (env.AIRMESH_USE_OS_DATA_DIR === "true" || platform === "win32") {
     if (platform === "win32") {
       const base = env.ProgramData || env.PROGRAMDATA || "C:\\ProgramData";
-      return win32.join(base, "BitVoidServer", "logs");
+      return win32.join(base, "AirMeshServer", "logs");
     }
     if (platform === "darwin") {
-      return join(homedir(), "Library", "Application Support", "BitVoidServer", "logs");
+      return join(homedir(), "Library", "Application Support", "AirMeshServer", "logs");
     }
     const xdg = env.XDG_DATA_HOME || join(homedir(), ".local", "share");
-    return join(xdg, "bitvoid-server", "logs");
+    return join(xdg, "airmesh-server", "logs");
   }
   return resolve("./data/logs");
 }

@@ -8,7 +8,7 @@ import { createTestServer } from "../helpers/testContext.js";
 
 test("Consistent online WAL backup, AES-256-GCM encrypted backup, verification, tamper detection, and full restore", async () => {
   const env = await createTestServer();
-  const restoreDir = mkdtempSync(join(tmpdir(), "bitvoid-restore-"));
+  const restoreDir = mkdtempSync(join(tmpdir(), "airmesh-restore-"));
   try {
     const { baseUrl } = await env.listen();
 
@@ -23,7 +23,7 @@ test("Consistent online WAL backup, AES-256-GCM encrypted backup, verification, 
     assert.ok(reg.account.id);
 
     mkdirSync(join(env.ctx.config.mediaDir, "sample"), { recursive: true });
-    writeFileSync(join(env.ctx.config.mediaDir, "sample", "note.txt"), "bitvoid media payload");
+    writeFileSync(join(env.ctx.config.mediaDir, "sample", "note.txt"), "airmesh media payload");
 
     // 1. Create & verify encrypted backup
     const passphrase = "VeryStrongBackupPassphrase#2026";
@@ -38,7 +38,7 @@ test("Consistent online WAL backup, AES-256-GCM encrypted backup, verification, 
     // Confirm raw backup file does NOT leak plaintext username or media text
     const rawFile = readFileSync(created.filePath, "utf8");
     assert.ok(!rawFile.includes("backupuser"));
-    assert.ok(!rawFile.includes("bitvoid media payload"));
+    assert.ok(!rawFile.includes("airmesh media payload"));
 
     // Wrong passphrase must fail verification
     assert.throws(
@@ -75,7 +75,7 @@ test("Consistent online WAL backup, AES-256-GCM encrypted backup, verification, 
     }
     assert.equal(
       readFileSync(join(targetMedia, "sample", "note.txt"), "utf8"),
-      "bitvoid media payload"
+      "airmesh media payload"
     );
 
     // 3. Tampering with backup archive file on disk must fail verification
@@ -87,5 +87,48 @@ test("Consistent online WAL backup, AES-256-GCM encrypted backup, verification, 
   } finally {
     rmSync(restoreDir, { recursive: true, force: true });
     await env.cleanup();
+  }
+});
+
+test("encrypted backups written before the BitVoid -> AirMesh rebrand still verify and restore", async () => {
+  const env = await createTestServer();
+  const workDir = mkdtempSync(join(tmpdir(), "airmesh-legacy-backup-"));
+  try {
+    const { scryptSync } = await import("node:crypto");
+    const { encryptAesGcm } = await import("../../src/security/crypto.js");
+
+    // Reproduce a bundle exactly as the pre-rebrand code wrote it: the AES-GCM
+    // additional authenticated data carried the legacy `bitvoid-backup:` label.
+    const saltHex = "00112233445566778899aabbccddeeff";
+    const passphrase = "LegacyBackupPassphrase#2026";
+    const bundlePayload = {
+      database: { dataBase64: Buffer.from("legacy-db").toString("base64") },
+      media: []
+    };
+    const legacyKey = scryptSync(passphrase, Buffer.from(saltHex, "hex"), 32, { N: 16384, r: 8, p: 1 });
+    const ciphertext = encryptAesGcm(
+      JSON.stringify(bundlePayload),
+      legacyKey,
+      `bitvoid-backup:1:${saltHex}`
+    );
+    const legacyPath = join(workDir, "legacy.airmeshbackup.json");
+    writeFileSync(
+      legacyPath,
+      JSON.stringify({ formatVersion: 1, encrypted: true, kdf: "scrypt", saltHex, ciphertext })
+    );
+
+    const parsed = env.ctx.backupService._readAndParseBundle(legacyPath, passphrase);
+    assert.equal(parsed.payload.database.dataBase64, Buffer.from("legacy-db").toString("base64"));
+
+    // A wrong passphrase or tampered ciphertext must still be rejected.
+    assert.throws(() => env.ctx.backupService._readAndParseBundle(legacyPath, "WrongPassphrase#2026"));
+
+    const tampered = JSON.parse(readFileSync(legacyPath, "utf8"));
+    tampered.ciphertext = tampered.ciphertext.slice(0, -4) + "AAAA";
+    writeFileSync(legacyPath, JSON.stringify(tampered));
+    assert.throws(() => env.ctx.backupService._readAndParseBundle(legacyPath, passphrase));
+  } finally {
+    await env.cleanup();
+    rmSync(workDir, { recursive: true, force: true });
   }
 });

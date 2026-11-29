@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.bitvoid.server</string>
+    <string>com.airmesh.server</string>
 
     <key>ProgramArguments</key>
     <array>
@@ -27,8 +27,8 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/tmp/bitvoid-server.stdout.log</string>
+    <string>/tmp/airmesh-server.stdout.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/bitvoid-server.stderr.log</string>
+    <string>/tmp/airmesh-server.stderr.log</string>
 </dict>
 </plist>
