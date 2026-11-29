@@ -42,15 +42,14 @@ jobs:
           unset CPPFLAGS LDFLAGS
           # Host tools (built and run on the CI machine) use the system compiler.
           export CC_host="gcc -pthread" CXX_host="g++ -pthread"
-          export GYP_DEFINES="host_os=linux"
+          export GYP_DEFINES="host_os=linux android_ndk_path=$ANDROID_NDK_HOME"
           ./configure \
             --prefix=/opt/nodejs-android \
             --dest-cpu=arm64 \
             --dest-os=android \
             --without-inspector \
             --without-intl \
-            --cross-compiling \
-            --android-ndk-path="$ANDROID_NDK_HOME"
+            --cross-compiling
 
       - name: Build
         working-directory: node-src
