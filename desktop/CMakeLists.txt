@@ -102,8 +102,9 @@ if(AIRMESH_BUILD_QML_SMOKE)
         Qt6::Quick
         Qt6::QuickControls2
     )
-    # Reuse the app's QML module so the test loads the same resource URLs.
-    add_dependencies(airmesh-qml-smoke airmesh-server-desktop)
+    target_compile_definitions(airmesh-qml-smoke PRIVATE
+        AIRMESH_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+    )
 endif()
 
 install(TARGETS airmesh-server-desktop

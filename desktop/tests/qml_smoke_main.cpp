@@ -74,8 +74,12 @@ int main(int argc, char *argv[]) {
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &stub);
 
+    // Load from the source tree: this exercises the real QML without depending on how
+    // Qt lays out the resource system for the application target.
+    const QString qmlDir = QStringLiteral(AIRMESH_QML_DIR);
+
     QObject *theme = nullptr;
-    QQmlComponent themeComponent(&engine, QUrl(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/theme.js")));
+    QQmlComponent themeComponent(&engine, QUrl::fromLocalFile(qmlDir + QStringLiteral("/theme.js")));
     if (!themeComponent.isReady()) {
         qCritical() << "theme.js failed:" << themeComponent.errorString();
         return 1;
@@ -98,7 +102,7 @@ int main(int argc, char *argv[]) {
         "views/BackupsDatabaseView.qml", "views/SettingsUpdatesView.qml"
     };
     for (const QString &screen : screens) {
-        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/") + screen));
+        QQmlComponent component(&engine, QUrl::fromLocalFile(qmlDir + QLatin1Char('/') + screen));
         if (!component.isReady()) {
             qCritical().noquote() << "FAIL" << screen << component.errorString();
             failures++;
@@ -122,4 +126,4 @@ int main(int argc, char *argv[]) {
     return 0;
 }
 
-#include "qml_smoke.moc"
+#include "qml_smoke_main.moc"
