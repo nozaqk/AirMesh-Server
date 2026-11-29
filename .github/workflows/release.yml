@@ -103,6 +103,19 @@ jobs:
           ./packaging/linux/stage-qt-runtime.sh desktop/build/airmesh-server-desktop dist/stage-linux/desktop
           cp "$(which node)" dist/stage-linux/runtime/bin/node
 
+      - name: Verify the staged desktop app can build its window (no UI shown)
+        run: |
+          # Run the packaged app against the bundled Qt runtime. This is the check that was
+          # missing when a resource-loading regression shipped a binary that opened no window.
+          out=$(QT_QPA_PLATFORM=offscreen dist/stage-linux/desktop/airmesh-server-desktop --self-test 2>&1 || true)
+          echo "$out"
+          if ! echo "$out" | grep -q "all screens loaded from the bundled resources"; then
+            # Guarded: a grep with no match would otherwise fail the step under bash -e.
+            msg=$(echo "$out" | grep -iE "fail|error|not a type|cannot" | sed -n 1,10p | tr '\n' ' ' | sed 's/%/%25/g' || true)
+            echo "::error file=desktop/src/main.cpp::Linux self-test failed: ${msg:-no output captured}"
+            exit 1
+          fi
+
       - name: Build DEB package
         run: |
           chmod +x packaging/linux/build-deb.sh
@@ -186,6 +199,26 @@ jobs:
             Copy-Item -Path (Join-Path $vcRedistDirs[0].FullName "*.dll") -Destination dist\stage-windows\desktop\ -Force
           }
 
+      - name: Verify the staged desktop app can build its window (no UI shown)
+        shell: pwsh
+        run: |
+          # Run the *packaged* binary, not the build tree: this is the only check that
+          # proves the shipped exe can construct its UI with the deployed Qt runtime.
+          # A missing theme/QML resource used to abort silently with no window.
+          $exe = "dist\stage-windows\desktop\airmesh-server-desktop.exe"
+          if (-not (Test-Path $exe)) { throw "Staged desktop executable is missing." }
+          $out = & $exe --self-test 2>&1 | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) {
+            $msg = ($out -split "`n" | Select-String -Pattern "FAIL|error|failed" | Select-Object -First 10) -join " "
+            $msg = $msg.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
+            Write-Host "::error file=desktop/src/main.cpp::Windows self-test failed: $msg"
+            throw "Staged desktop app failed its self-test (exit $LASTEXITCODE)."
+          }
+          if ($out -notmatch "all screens loaded from the bundled resources") {
+            throw "Self-test did not report a successful screen load."
+          }
+
       - name: Build Inno Setup Installer EXE
         shell: pwsh
         run: |
@@ -257,6 +290,26 @@ jobs:
           /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "dist/stage-macos/AirMesh Server.app/Contents/Info.plist" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AirMesh.icns" "dist/stage-macos/AirMesh Server.app/Contents/Info.plist"
           macdeployqt "dist/stage-macos/AirMesh Server.app" -qmldir=desktop/qml
+
+      - name: Verify the staged desktop app can build its window (no UI shown)
+        run: |
+          # Run the packaged bundle against the deployed Qt runtime. This is the check that
+          # was missing when a resource-loading regression shipped a binary that opened no window.
+          exe="dist/stage-macos/AirMesh Server.app/Contents/MacOS/airmesh-server-desktop"
+          report="dist/stage-macos/AirMesh Server.app/Contents/MacOS/airmesh-selftest.log"
+          rm -f "$report"
+          out=$(QT_QPA_PLATFORM=offscreen "$exe" --self-test 2>&1 || true)
+          echo "$out"
+          if [ -f "$report" ]; then cat "$report"; fi
+          if ! grep -q "self-test: PASS" "$report" 2>/dev/null; then
+            # Guarded: a grep with no match would otherwise fail the step under bash -e.
+            msg=$({ cat "$report" 2>/dev/null; echo "$out"; } | grep -iE "fail|error|not a type|cannot" | sed -n 1,10p | tr '\n' ' ' | sed 's/%/%25/g' || true)
+            echo "::error file=desktop/src/main.cpp::macOS self-test failed: ${msg:-no report and no output}"
+            exit 1
+          fi
+
+      - name: Build macOS DMG
+        run: |
           chmod +x packaging/macos/build-dmg.sh
           ./packaging/macos/build-dmg.sh "${{ needs.verify.outputs.version }}" "dist/stage-macos/AirMesh Server.app" dist
 

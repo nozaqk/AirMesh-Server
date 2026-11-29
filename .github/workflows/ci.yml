@@ -304,10 +304,44 @@ jobs:
             exit 1
           fi
 
+      - name: Self-test the real desktop binary (bundled resources)
+        id: selftest
+        shell: bash
+        # The binary writes airmesh-selftest.log beside itself; it is a GUI-subsystem
+        # executable, so on Windows stdout is absent entirely. Always judge by the file.
+        run: |
+          set +e
+          find desktop/build -name "airmesh-server-desktop*" -type f 2>/dev/null | sed -n 1,20p
+          exe=$(find desktop/build \( -name "airmesh-server-desktop" -o -name "airmesh-server-desktop.exe" \) -type f 2>/dev/null | sort | sed -n 1p)
+          if [ -z "$exe" ]; then
+            echo "::error file=desktop/CMakeLists.txt::airmesh-server-desktop was not built"
+            exit 1
+          fi
+          echo "running $exe --self-test"
+          QT_QPA_PLATFORM=offscreen "$exe" --self-test > exe-stdout.log 2>&1
+          code=$?
+          set -e
+          cat exe-stdout.log
+          report="$(dirname "$exe")/airmesh-selftest.log"
+          echo "exit=$code report=$report"
+          if [ -f "$report" ]; then cat "$report"; fi
+          body=""
+          if [ -f "$report" ]; then body=$(cat "$report"); fi
+          if echo "$body" | grep -q "self-test: PASS"; then
+            exit 0
+          fi
+          msg=$(echo "$body" | grep -iE "FAIL|not a type|cannot" | sed -n 1,10p | tr '\n' ' ' | sed 's/%/%25/g' || true)
+          if [ -z "$msg" ]; then
+            msg=$(sed -n 1,10p exe-stdout.log | tr '\n' ' ' | sed 's/%/%25/g' || true)
+          fi
+          echo "::error file=desktop/src/main.cpp::self-test failed (exit $code): ${msg:-no report and no output}"
+          exit 1
+
       - name: Load every QML screen offscreen
         shell: bash
         run: |
-          exe=$(find desktop/build -name "airmesh-qml-smoke*" -type f -perm -u+x | head -1)
+          set +e
+          exe=$(find desktop/build \( -name "airmesh-qml-smoke*.exe" -o -name "airmesh-qml-smoke" \) -type f 2>/dev/null | sort | sed -n 1p)
           if [ -z "$exe" ]; then
             echo "::error::airmesh-qml-smoke was not built"
             find desktop/build -name "airmesh-qml-smoke*" | head
