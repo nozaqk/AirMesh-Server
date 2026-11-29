@@ -299,7 +299,7 @@ jobs:
           set -o pipefail
           if ! cmake --build desktop/build --config Release 2>&1 | tee /tmp/build.log; then
             # Job logs need an interactive sign-in here; annotations are always readable.
-            msg=$(tail -c 6000 /tmp/build.log | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g')
+            msg=$(grep -iE "error|Error" /tmp/build.log | head -25 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g')
             echo "::error file=desktop/CMakeLists.txt::$msg"
             exit 1
           fi
