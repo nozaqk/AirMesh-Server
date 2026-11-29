@@ -181,6 +181,12 @@ void DashboardBackend::logoutAdmin() {
         });
 }
 
+void DashboardBackend::dismissMessages() {
+    // Clears the top notice/error strip without touching service state.
+    setError(QString());
+    setNotice(QString());
+}
+
 void DashboardBackend::refreshAll() {
     if (!m_authenticated) {
         checkServerStatus();

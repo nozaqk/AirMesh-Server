@@ -273,8 +273,59 @@ jobs:
           target: ${{ matrix.qt_target }}
           arch: ${{ matrix.qt_arch }}
 
+      - name: Check QML syntax
+        shell: bash
+        run: |
+          set -o pipefail
+          files=$(ls desktop/qml/*.qml desktop/qml/components/*.qml desktop/qml/views/*.qml)
+          qmllint --version
+          # Unresolved context properties (`theme`, `backend`) are provided at runtime and
+          # are not lint failures, so only syntax errors are fatal here.
+          output=$(qmllint $files 2>&1 || true)
+          echo "$output"
+          if echo "$output" | grep -qiE "syntax error|expected token|unexpected token|expected a"; then
+            echo "::error::QML syntax error detected"
+            exit 1
+          fi
+
       - name: Configure Qt 6 Desktop Application
-        run: cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
+        run: >
+          cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
+          -DAIRMESH_BUILD_QML_SMOKE=ON
 
       - name: Compile Qt 6 Desktop Application
-        run: cmake --build desktop/build --config Release
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! cmake --build desktop/build --config Release 2>&1 | tee /tmp/build.log; then
+            # Job logs need an interactive sign-in here; annotations are always readable.
+            msg=$(grep -iE "error|Error" /tmp/build.log | head -25 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g')
+            echo "::error file=desktop/CMakeLists.txt::$msg"
+            exit 1
+          fi
+
+      - name: Load every QML screen offscreen
+        shell: bash
+        run: |
+          exe=$(find desktop/build -name "airmesh-qml-smoke*" -type f -perm -u+x | head -1)
+          if [ -z "$exe" ]; then
+            echo "::error::airmesh-qml-smoke was not built"
+            find desktop/build -name "airmesh-qml-smoke*" | head
+            exit 1
+          fi
+          echo "running $exe"
+          set +e
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            QT_QPA_PLATFORM=offscreen "$exe" > /tmp/smoke.log 2>&1
+          else
+            "$exe" > /tmp/smoke.log 2>&1
+          fi
+          status=$?
+          set -e
+          cat /tmp/smoke.log
+          if [ "$status" -ne 0 ]; then
+            # Collapse to one line so the annotation stays readable through the API.
+            msg=$(grep -iE "fail|error|invalid|not ready|unable" /tmp/smoke.log | head -15 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g')
+            echo "::error file=desktop/qml/Main.qml::${msg}"
+            exit "$status"
+          fi

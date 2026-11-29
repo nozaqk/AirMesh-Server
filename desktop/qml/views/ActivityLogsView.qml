@@ -3,96 +3,170 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
 
-ColumnLayout {
-    spacing: 12
+ScrollView {
+    id: root
+    readonly property real activeGutter: theme.gutter
+    clip: true
+    contentWidth: availableWidth
 
-    SectionHeader {
-        title: "Structured Logs & Audit Events"
-        subtitle: "Passwords, recovery keys, bearer tokens, and message bodies are automatically redacted."
-    }
+    ColumnLayout {
+        width: root.availableWidth - activeGutter * 2
+        x: theme.gutter
+        y: theme.gutter
+        spacing: 14
 
-    RowLayout {
-        spacing: 8
-        ComboBox {
-            id: levelFilter
-            model: ["all", "info", "warn", "error"]
-            onCurrentTextChanged: backend.refreshLogs(currentText, logSearch.text)
+        SectionHeader {
+            title: "Logs & Audit"
+            subtitle: "Passwords, recovery keys, bearer tokens, and message bodies are automatically redacted."
         }
-        TextField {
-            id: logSearch
-            placeholderText: "Filter logs..."
+
+        RowLayout {
             Layout.fillWidth: true
-            onAccepted: backend.refreshLogs(levelFilter.currentText, text)
-        }
-        Button {
-            text: "Filter"
-            onClicked: backend.refreshLogs(levelFilter.currentText, logSearch.text)
-        }
-    }
+            spacing: 8
 
-    Text { text: "Service Logs (" + backend.logs.length + ")"; color: "#c9d1d9"; font.weight: Font.Bold }
-    ListView {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 220
-        clip: true
-        spacing: 4
-        model: backend.logs
+            ComboBox {
+                id: levelFilter
+                implicitWidth: 130
+                model: ["all", "info", "warn", "error"]
+                onCurrentTextChanged: backend.refreshLogs(currentText, logSearch.text)
+            }
 
-        delegate: Rectangle {
-            required property var modelData
-            width: ListView.view.width
-            height: 40
-            color: "#161b22"
-            radius: 4
-            RowLayout {
+            LabeledField {
+                id: logSearch
+                Layout.fillWidth: true
+                placeholder: "Filter logs by message or component…"
+                iconName: "search"
+                onAccepted: backend.refreshLogs(levelFilter.currentText, logSearch.text)
+            }
+
+            AppButton {
+                text: "Filter"
+                variant: "secondary"
+                onClicked: backend.refreshLogs(levelFilter.currentText, logSearch.text)
+            }
+        }
+
+        // ── Service log ─────────────────────────────────────────────────────
+        RowLayout {
+            spacing: 8
+            Text {
+                text: "Service log"
+                color: theme.textPrimary
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+            }
+            StatusBadge { text: String(backend.logs.length); tone: "neutral" }
+            Item { Layout.fillWidth: true }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: Math.max(120, serviceList.contentHeight + 12)
+            color: theme.surface
+            border.width: 1
+            border.color: theme.border
+            radius: theme.radiusMd
+
+            ListView {
+                id: serviceList
                 anchors.fill: parent
-                anchors.margins: 8
-                spacing: 8
-                StatusBadge {
-                    text: modelData.level || "info"
-                    tone: modelData.level === "error" ? "danger" : (modelData.level === "warn" ? "warn" : "neutral")
-                }
-                Text {
-                    text: (modelData.timestamp || "") + " [" + (modelData.component || "") + "] " + (modelData.message || "")
-                    color: "#c9d1d9"
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
+                anchors.margins: 6
+                clip: true
+                spacing: 2
+                model: backend.logs
+                interactive: false
+
+                delegate: Rectangle {
+                    required property var modelData
+                    width: serviceList.width
+                    height: 34
+                    radius: theme.radiusSm
+                    color: rowHover.containsMouse ? theme.surfaceHover : "transparent"
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 10
+
+                        StatusBadge {
+                            text: modelData.level || "info"
+                            tone: modelData.level === "error" ? "danger"
+                                  : (modelData.level === "warn" ? "warn" : "neutral")
+                        }
+                        Text {
+                            text: modelData.timestamp || ""
+                            color: theme.textMuted
+                            font.family: "monospace"
+                            font.pixelSize: 10
+                        }
+                        Text {
+                            text: (modelData.component || "") + "  " + (modelData.message || "")
+                            color: theme.textSecondary
+                            font.family: "monospace"
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    MouseArea {
+                        id: rowHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+                    }
                 }
             }
         }
-    }
 
-    Text { text: "Security & Administrative Audit Log (" + backend.auditEvents.length + ")"; color: "#c9d1d9"; font.weight: Font.Bold }
-    ListView {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
-        spacing: 4
-        model: backend.auditEvents
+        // ── Audit log ───────────────────────────────────────────────────────
+        RowLayout {
+            spacing: 8
+            Text {
+                text: "Security & administrative audit"
+                color: theme.textPrimary
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+            }
+            StatusBadge { text: String(backend.auditEvents.length); tone: "neutral" }
+            Item { Layout.fillWidth: true }
+        }
 
-        delegate: Rectangle {
-            required property var modelData
-            width: ListView.view.width
-            height: 40
-            color: "#161b22"
-            radius: 4
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 8
-                spacing: 8
-                StatusBadge {
-                    text: modelData.outcome || "ok"
-                    tone: modelData.outcome === "success" ? "ok" : "danger"
-                }
-                Text {
-                    text: (modelData.occurredAt || "") + "  " + (modelData.action || "") + "  actor=" + (modelData.actorType || "") + ":" + (modelData.actorId || "anon")
-                    color: "#c9d1d9"
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
+        Repeater {
+            model: backend.auditEvents
+            delegate: Rectangle {
+                required property var modelData
+                Layout.fillWidth: true
+                implicitHeight: 32
+                radius: theme.radiusSm
+                color: modelData.outcome === "success" ? "transparent" : theme.dangerSoft
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 10
+
+                    StatusBadge {
+                        text: modelData.outcome || "ok"
+                        tone: modelData.outcome === "success" ? "ok" : "danger"
+                    }
+                    Text {
+                        text: modelData.occurredAt || ""
+                        color: theme.textMuted
+                        font.family: "monospace"
+                        font.pixelSize: 10
+                    }
+                    Text {
+                        text: (modelData.action || "")
+                              + "   " + (modelData.actorType || "") + ":" + (modelData.actorId || "anon")
+                        color: theme.textSecondary
+                        font.family: "monospace"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
                 }
             }
         }

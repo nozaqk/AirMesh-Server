@@ -2,11 +2,17 @@
 #include <QIcon>
 #include <QMenu>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QStyle>
 #include <QSystemTrayIcon>
 #include <QWindow>
+
+#include <QFile>
+#include <QJSEngine>
+#include <QQmlEngine>
+#include <QTextStream>
 
 #include "DashboardBackend.h"
 
@@ -29,6 +35,23 @@ int main(int argc, char *argv[]) {
     DashboardBackend backend;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
+
+    // Design tokens. QQmlComponent parses QML, not JavaScript, so the token file is
+    // evaluated with QJSEngine and the resulting object exposed as `theme`.
+    QJSEngine themeEngine;
+    QFile themeFile(QStringLiteral(":/qt/qml/AirMeshDesktop/qml/theme.js"));
+    if (!themeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        qWarning("Could not open the bundled theme tokens.");
+    } else {
+        const QString themeSource = QString::fromUtf8(themeFile.readAll());
+        themeFile.close();
+        QJSValue tokens = themeEngine.evaluate(themeSource, QStringLiteral("theme.js"));
+        if (tokens.isError()) {
+            qWarning("theme.js failed: %s", qPrintable(tokens.toString()));
+        } else {
+            engine.rootContext()->setContextProperty(QStringLiteral("theme"), tokens.toVariant());
+        }
+    }
 
     const QUrl url(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/Main.qml"));
     QObject::connect(

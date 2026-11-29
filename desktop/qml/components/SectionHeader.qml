@@ -10,21 +10,23 @@ RowLayout {
     spacing: 12
 
     ColumnLayout {
-        spacing: 2
+        spacing: 3
         Layout.fillWidth: true
 
         Text {
             text: root.title
-            color: "#f0f6fc"
-            font.pixelSize: 20
-            font.weight: Font.Bold
+            color: theme.textPrimary
+            font.pixelSize: 19
+            font.weight: Font.DemiBold
         }
 
         Text {
             text: root.subtitle
-            color: "#8b949e"
+            color: theme.textMuted
             font.pixelSize: 12
             visible: text.length > 0
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
         }
     }
 }
