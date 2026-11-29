@@ -1,39 +1,41 @@
 // AirMesh desktop design tokens.
-
+//
 // Single source of truth for colour and metrics so every screen stays consistent.
+// This file is loaded as a QQmlComponent, so it must evaluate to a single expression.
+({
+    // Surfaces, darkest to lightest.
+    bg: "#0B0F14",
+    surface: "#111823",
+    surfaceRaised: "#161F2B",
+    surfaceHover: "#1C2735",
+    sidebar: "#0E141D",
+    border: "#233041",
+    borderStrong: "#2E3F53",
 
-// Surfaces, darkest to lightest.
-var bg = "#0B0F14"
-var surface = "#111823"
-var surfaceRaised = "#161F2B"
-var surfaceHover = "#1C2735"
-var sidebar = "#0E141D"
-var border = "#233041"
-var borderStrong = "#2E3F53"
+    // Text.
+    textPrimary: "#E6EDF3",
+    textSecondary: "#9BAAB9",
+    textMuted: "#6B7C8F",
 
-// Text.
-var textPrimary = "#E6EDF3"
-var textSecondary = "#9BAAB9"
-var textMuted = "#6B7C8F"
+    // Accents.
+    accent: "#3B9EFF",
+    accentDeep: "#1F6FD0",
+    accentSoft: "#12293F",
+    success: "#2EA043",
+    successSoft: "#0F2A1B",
+    warning: "#D29922",
+    warningSoft: "#2E2409",
+    danger: "#F85149",
+    dangerSoft: "#331314",
+    purple: "#A371F7",
 
-// Accents.
-var accent = "#3B9EFF"
-var accentDeep = "#1F6FD0"
-var accentSoft = "#12293F"
-var success = "#2EA043"
-var successSoft = "#0F2A1B"
-var warning = "#D29922"
-var warningSoft = "#2E2409"
-var danger = "#F85149"
-var dangerSoft = "#331314"
-var purple = "#A371F7"
+    // Radii.
+    radiusSm: 6,
+    radiusMd: 10,
+    radiusLg: 14,
 
-// Radii.
-var radiusSm = 6
-var radiusMd = 10
-var radiusLg = 14
-
-// Metrics.
-var topBarHeight = 58
-var sidebarWidth = 248
-var gutter = 24
+    // Metrics.
+    topBarHeight: 58,
+    sidebarWidth: 248,
+    gutter: 24
+})
