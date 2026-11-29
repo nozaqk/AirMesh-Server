@@ -50,6 +50,7 @@ jobs:
             --without-inspector \
             --without-intl \
             --openssl-no-asm \
+            --without-node-snapshot \
             --cross-compiling
 
       - name: Build
