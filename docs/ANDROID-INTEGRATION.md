@@ -7,9 +7,9 @@
 | **Companion to** | [`docs/PHASE-1-ARCHITECTURE-AUDIT.md`](./PHASE-1-ARCHITECTURE-AUDIT.md) |
 | **Contract of record** | [`docs/SERVER-API-V1.md`](./SERVER-API-V1.md) — API v1, version `1.1.0` |
 | **Server commit of record** | `9988e41` (`main`), Server/API `1.1.0` |
-| **Android commit of record** | `7f2aa122166991bef1d4ae69be4456cb9abc0ced` (`nozaqk/BitVoid`, `main`) — as audited in Phase 1 |
+| **Android commit of record** | `7f2aa122166991bef1d4ae69be4456cb9abc0ced` (`nozaqk/AirMesh`, `main`) — as audited in Phase 1 |
 
-**Status: planning and handoff only.** This document specifies how the native Android client (`nozaqk/BitVoid`) must be migrated onto the Server API v1 contract. It performs no Android work and claims no Android feature as complete. Phase 3 exit criteria (Section 12) are all currently **unmet**.
+**Status: planning and handoff only.** This document specifies how the native Android client (`nozaqk/AirMesh`) must be migrated onto the Server API v1 contract. It performs no Android work and claims no Android feature as complete. Phase 3 exit criteria (Section 12) are all currently **unmet**.
 
 ---
 
@@ -37,15 +37,15 @@ Every claim in this document is marked so that no one mistakes a plan for a veri
 
 | Marker | Meaning |
 |---|---|
-| **[V]** | Verified in `nozaqk/Bitvoid-Server` at commit `9988e41` by reading the implementing source or an executing test in this conversation. |
-| **[A]** | Taken from the Phase 1 audit of `nozaqk/BitVoid` at `7f2aa12`. **Not re-verified** — it describes the Android repository as of that commit and may already be stale. |
+| **[V]** | Verified in `nozaqk/AirMesh-Server` at commit `9988e41` by reading the implementing source or an executing test in this conversation. |
+| **[A]** | Taken from the Phase 1 audit of `nozaqk/AirMesh` at `7f2aa12`. **Not re-verified** — it describes the Android repository as of that commit and may already be stale. |
 | **[P]** | Proposed work. Implemented nowhere yet. |
 
-**Important limitation.** The Android repository is private and was **not accessible** during the writing of this document (`GET /repos/nozaqk/BitVoid` → `403 Resource not accessible by integration`; anonymous access also `403`; `git ls-remote` → `403`). Therefore:
+**Important limitation.** The Android repository is private and was **not accessible** during the writing of this document (`GET /repos/nozaqk/AirMesh` → `403 Resource not accessible by integration`; anonymous access also `403`; `git ls-remote` → `403`). Therefore:
 
 - No Android source file was read to produce this document.
 - Every `[A]` row is a statement about the audited commit, not about the Android repository's current state.
-- The Android-side "current state" columns and the exit-criteria checklist must be re-confirmed against the actual tree in a BitVoid-scoped session before any Phase 3 work is claimed complete.
+- The Android-side "current state" columns and the exit-criteria checklist must be re-confirmed against the actual tree in a AirMesh-scoped session before any Phase 3 work is claimed complete.
 
 The Server side, by contrast, is fully verifiable here and is the part this document is authoritative for.
 
@@ -83,15 +83,15 @@ Components named in the Phase 1 audit **[A]**. Targets and contract bindings are
 
 | Android component (audited path) | Current state **[A]** | Required end state | Server contract binding |
 |---|---|---|---|
-| `network/auth/BitVoidAccountAuth.kt` | Already calls `/account/register`, `/login`, `/recover` | Keep as the only sign-in/sign-up path; add `/auth/refresh`, `/me`, `/auth/revoke`, `/devices`; persist `refreshToken` + `device.id` in Keystore-backed storage | §6.1, §6.2, §6.3 |
-| `network/local/BitVoidLocalApi.kt` | Uses legacy `/api/v1/pairing/request` and `/api/v1/users/register`; also messaging calls | Delete legacy pairing/registration calls; re-point all messaging, channel, class, attachment, sync calls at the unified session token | §6.4, §6.5 |
-| `network/local/BitVoidLocalCredentials.kt` | Stores local pairing credentials | Replace pairing-token storage with session/device credential storage; zeroise on revoke | §6.3 |
-| `network/local/BitVoidLocalStore.kt` | Local cache + pending outbox | Keep as local cache; align outbox operations to the three Server-accepted types and add cursor persistence | §8 |
-| `network/backend/BitVoidLocalDiscovery.kt` | Discovery with automatic retry | Standardise on `_bitvoid-server._tcp`, `_http._tcp` fallback; parse TXT; verify identity after connect | §6.7 |
-| `network/backend/BitVoidBackendConnectionManager.kt` | Connection manager | Own the WS lifecycle, backoff, and the "do not reconnect" set of close codes | §6.6 |
-| `network/local/BitVoidLocalViewModel.kt`, `network/ui/BitVoidViewModel.kt` | Local-first view models | Split state into Server-backed vs. local scratch; drive from sync cursor, not socket events alone | §8 |
-| `network/server/BitVoidLocalServer.kt` | Embedded HTTP/WS server still present | Retire **last**, only after every dependent feature is served by the desktop Server | — |
-| `network/service/BitVoidForegroundService.kt` | Foreground service for embedded server | Repurpose as the client's connection/keep-alive service; no listening sockets | — |
+| `network/auth/AirMeshAccountAuth.kt` | Already calls `/account/register`, `/login`, `/recover` | Keep as the only sign-in/sign-up path; add `/auth/refresh`, `/me`, `/auth/revoke`, `/devices`; persist `refreshToken` + `device.id` in Keystore-backed storage | §6.1, §6.2, §6.3 |
+| `network/local/AirMeshLocalApi.kt` | Uses legacy `/api/v1/pairing/request` and `/api/v1/users/register`; also messaging calls | Delete legacy pairing/registration calls; re-point all messaging, channel, class, attachment, sync calls at the unified session token | §6.4, §6.5 |
+| `network/local/AirMeshLocalCredentials.kt` | Stores local pairing credentials | Replace pairing-token storage with session/device credential storage; zeroise on revoke | §6.3 |
+| `network/local/AirMeshLocalStore.kt` | Local cache + pending outbox | Keep as local cache; align outbox operations to the three Server-accepted types and add cursor persistence | §8 |
+| `network/backend/AirMeshLocalDiscovery.kt` | Discovery with automatic retry | Standardise on `_airmesh-server._tcp`, `_http._tcp` fallback; parse TXT; verify identity after connect | §6.7 |
+| `network/backend/AirMeshBackendConnectionManager.kt` | Connection manager | Own the WS lifecycle, backoff, and the "do not reconnect" set of close codes | §6.6 |
+| `network/local/AirMeshLocalViewModel.kt`, `network/ui/AirMeshViewModel.kt` | Local-first view models | Split state into Server-backed vs. local scratch; drive from sync cursor, not socket events alone | §8 |
+| `network/server/AirMeshLocalServer.kt` | Embedded HTTP/WS server still present | Retire **last**, only after every dependent feature is served by the desktop Server | — |
+| `network/service/AirMeshForegroundService.kt` | Foreground service for embedded server | Repurpose as the client's connection/keep-alive service; no listening sockets | — |
 | `AndroidManifest.xml` | `android:usesCleartextTraffic="true"` | Restrict cleartext to a debug-only manifest overlay; production profiles require validated TLS | §6.7, §9 |
 
 ---
@@ -106,10 +106,10 @@ Items as written in the Phase 1 audit's "Phase 3 — Android client migration".
 | 2 | Replace legacy pairing token with unified account/device session token | **Ready [V]** — `dev_...` devices, per-device sessions, `/devices` CRUD | **[P]** | Migration of existing paired installs with no server account |
 | 3 | Align `/me`, discovery, envelope, event protocol, error handling | **Ready [V]** — see §6.2, §6.6, §7 | **[P]** | — |
 | 4 | Explicit trusted Server profiles (LAN / hotspot / VPN / central) | **Ready [V]** — `/server/trust-bundle` returns `profile`, `lanEndpoints`, `vpnEndpoints` | **[P]** | Profile storage + re-trust UX on `serverId` change |
-| 5 | mDNS discovery for same-link; manual/QR setup for routed | **Ready [V]** — `_bitvoid-server._tcp`, `_http._tcp`, TXT fields; mDNS disabled in `vpn` mode | **[P]** | QR payload format (not defined by Server) |
+| 5 | mDNS discovery for same-link; manual/QR setup for routed | **Ready [V]** — `_airmesh-server._tcp`, `_http._tcp`, TXT fields; mDNS disabled in `vpn` mode | **[P]** | QR payload format (not defined by Server) |
 | 6 | Migrate cached messages and pending outbox without data loss | **Ready [V]** — `/sync/outbox` (1–100 ops), idempotent dedupe | **[P]** — highest-risk item | Local message IDs vs. Server `clientMessageId` mapping |
 | 7 | Retire embedded Android Server only after dependents move | N/A (Server provides the endpoints) | **[P]** — must be last | Full dependent-feature inventory |
-| 8 | Restrict cleartext to dev; validated TLS in production | **Ready [V]** — TLS via `BITVOID_TLS_CERT`/`BITVOID_TLS_KEY`, SHA-256 fingerprint in `/server/info` and trust bundle | **[P]** | Certificate bootstrap UX for first-run LAN |
+| 8 | Restrict cleartext to dev; validated TLS in production | **Ready [V]** — TLS via `AIRMESH_TLS_CERT`/`AIRMESH_TLS_KEY`, SHA-256 fingerprint in `/server/info` and trust bundle | **[P]** | Certificate bootstrap UX for first-run LAN |
 
 No item is complete. Items 1–5 and 8 are unblocked today and gated only on Android work. Items 6 and 7 need a data-migration design before code.
 
@@ -123,7 +123,7 @@ Exact shapes the client must produce and consume. All `[V]`.
 
 ### 6.1 Register / login / recover (flat payloads, not enveloped)
 
-`POST /api/v1/account/register` — `201`, rate limit `max(5, BITVOID_AUTH_RATE_LIMIT_MAX)`/min/IP (default `BITVOID_AUTH_RATE_LIMIT_MAX=8`, so 8/min by default; never below 5)
+`POST /api/v1/account/register` — `201`, rate limit `max(5, AIRMESH_AUTH_RATE_LIMIT_MAX)`/min/IP (default `AIRMESH_AUTH_RATE_LIMIT_MAX=8`, so 8/min by default; never below 5)
 
 ```json
 {
@@ -160,7 +160,7 @@ Exact shapes the client must produce and consume. All `[V]`.
 - `username` is normalised to lower case and compared case-insensitively; echo back the normalised value **[V]**.
 - `masterPassphrase` matches `^[0-9a-f]{44}$`, is displayed **once**, and is the only recovery credential. Never persist it; never log it **[V]**.
 - `access token` is a three-part JWT; `refreshToken` is opaque with prefix `bvr_` **[V]**.
-- `POST /api/v1/account/login` — `200`, same body minus `masterPassphrase`, accepts the same optional `device` block, rate limit `max(8, BITVOID_AUTH_RATE_LIMIT_MAX)`/min/IP **[V]**. On throttling or lockout it may return a `Retry-After` header — honour it instead of retrying immediately **[V]**.
+- `POST /api/v1/account/login` — `200`, same body minus `masterPassphrase`, accepts the same optional `device` block, rate limit `max(8, AIRMESH_AUTH_RATE_LIMIT_MAX)`/min/IP **[V]**. On throttling or lockout it may return a `Retry-After` header — honour it instead of retrying immediately **[V]**.
 - `POST /api/v1/account/recover` — `200`, body `{ "masterPassphrase", "newPassword", "rotateRecoveryKey"?: true, "device"?: {...} }`; revokes **all** sessions and disconnects their sockets; returns a fresh `masterPassphrase` only when `rotateRecoveryKey` is true **[V]**.
 
 ### 6.2 `/me` (enveloped, nested)
@@ -266,7 +266,7 @@ Anything else returns `ok: false` with `error.code = "unsupported_operation"` **
 
 ### 6.7 Discovery, trust and pinning
 
-- mDNS: canonical `_bitvoid-server._tcp`, compatibility `_http._tcp`; TXT `serverId`, `api=v1`, `version`, `tls`, `mode`, `name`; automatically disabled in `vpn` mode **[V]**.
+- mDNS: canonical `_airmesh-server._tcp`, compatibility `_http._tcp`; TXT `serverId`, `api=v1`, `version`, `tls`, `mode`, `name`; automatically disabled in `vpn` mode **[V]**.
 - `GET /api/v1/server/info` — `data.serverId`, `displayName`, `serverVersion`, `apiVersion`, `eventProtocolVersion` (`1`), `deploymentMode` (`self-hosted` | `centrally-hosted`), `networkMode` (`lan` | `hotspot` | `vpn`), `capabilities[]`, `transport` (`http` | `https`), `tls.{enabled,fingerprint256,validTo}`, `discovery`, `links` **[V]**.
 - `capabilities[]` is the truthful feature registry — currently `account-auth`, `argon2id-passwords`, `device-registration`, `session-refresh`, `session-revocation`, `sqlite-persistence`, `websocket-events`, `encrypted-backups`, `direct-messaging`, `group-messaging`, `message-receipts`, `channels`, `live-classes`, `webrtc-signaling`, `attachments`, `durable-sync` **[V]**. **Gate client features on this list**, do not infer from version numbers.
 - `GET /api/v1/server/trust-bundle` — `data.profile` (identity bootstrap for pinning), `data.lanEndpoints[]`, `data.vpnEndpoints[]` **[V]**. Discovery is advisory only: always confirm `serverId`, and when `tls.enabled` confirm `tls.fingerprint256` matches the pinned value **before** sending credentials.
@@ -337,7 +337,7 @@ The model the client must implement **[V]** for Server semantics, **[P]** for th
 - Production (VPN, centrally hosted, and any untrusted LAN) requires TLS plus pinned `tls.fingerprint256`; no trust-all `TrustManager`, no hostname-verifier override **[P]**.
 - On `4001`–`4004` (except the rotation case that the client itself triggered by refreshing), purge tokens and cached plaintext message bodies before returning to the auth screen **[P]**.
 - Never log `masterPassphrase`, `token`, `refreshToken`, or message bodies; Server logs already redact these **[V]**.
-- Rate-limit awareness per IP: register `max(5, BITVOID_AUTH_RATE_LIMIT_MAX)`, login `max(8, ...)`, recover 5, password change 5, recovery-key rotate 3, refresh 20 (all per minute) **[V]**. Client retries must not amplify these.
+- Rate-limit awareness per IP: register `max(5, AIRMESH_AUTH_RATE_LIMIT_MAX)`, login `max(8, ...)`, recover 5, password change 5, recovery-key rotate 3, refresh 20 (all per minute) **[V]**. Client retries must not amplify these.
 
 ---
 
@@ -402,7 +402,7 @@ Copied from [`PHASE-1-ARCHITECTURE-AUDIT.md` §9](./PHASE-1-ARCHITECTURE-AUDIT.m
 - [ ] Sync passes automated contract tests.
 - [ ] Real phone-to-host LAN tests pass.
 - [ ] Legacy pairing and `/api/v1/users/register` calls removed.
-- [ ] Embedded `BitVoidLocalServer` retired only after all dependents migrated.
+- [ ] Embedded `AirMeshLocalServer` retired only after all dependents migrated.
 - [ ] Cleartext restricted to debug builds; production profiles validated TLS.
 - [ ] Local cached messages and pending outbox migrated with zero unsent-data loss.
 
@@ -412,7 +412,7 @@ Copied from [`PHASE-1-ARCHITECTURE-AUDIT.md` §9](./PHASE-1-ARCHITECTURE-AUDIT.m
 
 These cannot be answered from the Server repository and must be settled before Phase 3 code:
 
-1. **Legacy inventory:** exact list of `/api/v1/pairing/request` and `/api/v1/users/register` call sites, and every legacy outbox row type in `BitVoidLocalStore`.
+1. **Legacy inventory:** exact list of `/api/v1/pairing/request` and `/api/v1/users/register` call sites, and every legacy outbox row type in `AirMeshLocalStore`.
 2. **Existing installs:** what happens to users already paired with an embedded Server who have no Server account? (Migration path or explicit one-time reset.)
 3. **Background delivery:** given no push infrastructure exists, is a foreground service acceptable for the first release, or does Phase 2 need a push design before Phase 3 ships?
 4. **QR/trust payload:** the Server exposes `profile` in the trust bundle but defines no QR format; the client must not invent an incompatible one.

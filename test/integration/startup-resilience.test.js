@@ -14,7 +14,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 function makeIpcPath(dir, label) {
   if (process.platform === "win32") {
-    return `\\\\.\\pipe\\bitvoid-test-${label}-${process.pid}-${Date.now()}`;
+    return `\\\\.\\pipe\\airmesh-test-${label}-${process.pid}-${Date.now()}`;
   }
   return join(dir, `${label}.sock`);
 }
@@ -34,8 +34,8 @@ function closeNetServer(srv) {
   return new Promise((resolve) => srv.close(() => resolve()));
 }
 
-test("createServerInstance.start automatically falls back when preferred port is already occupied unless BITVOID_STRICT_PORT=true", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "bv-port-fallback-"));
+test("createServerInstance.start automatically falls back when preferred port is already occupied unless AIRMESH_STRICT_PORT=true", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "am-port-fallback-"));
   const blocker = await listenOnRandomPort("127.0.0.1");
 
   let strictServer = null;
@@ -45,16 +45,16 @@ test("createServerInstance.start automatically falls back when preferred port is
     strictServer = await createServerInstance({
       env: {},
       overrides: {
-        BITVOID_HOST: "127.0.0.1",
-        BITVOID_PORT: String(blocker.port),
-        BITVOID_STRICT_PORT: "true",
-        BITVOID_TOKEN_SECRET: "a".repeat(48),
-        BITVOID_DATA_DIR: join(dir, "strict"),
-        BITVOID_IPC_PATH: makeIpcPath(dir, "strict"),
-        BITVOID_IPC_ENABLED: "true",
-        BITVOID_MDNS_ENABLED: "false",
-        BITVOID_LOGGER: "false",
-        BITVOID_TEST_FAST_HASH: "true"
+        AIRMESH_HOST: "127.0.0.1",
+        AIRMESH_PORT: String(blocker.port),
+        AIRMESH_STRICT_PORT: "true",
+        AIRMESH_TOKEN_SECRET: "a".repeat(48),
+        AIRMESH_DATA_DIR: join(dir, "strict"),
+        AIRMESH_IPC_PATH: makeIpcPath(dir, "strict"),
+        AIRMESH_IPC_ENABLED: "true",
+        AIRMESH_MDNS_ENABLED: "false",
+        AIRMESH_LOGGER: "false",
+        AIRMESH_TEST_FAST_HASH: "true"
       }
     });
     await assert.rejects(() => strictServer.start(), /EADDRINUSE|EACCES/);
@@ -65,15 +65,15 @@ test("createServerInstance.start automatically falls back when preferred port is
     fallbackServer = await createServerInstance({
       env: {},
       overrides: {
-        BITVOID_HOST: "127.0.0.1",
-        BITVOID_PORT: String(blocker.port),
-        BITVOID_TOKEN_SECRET: "b".repeat(48),
-        BITVOID_DATA_DIR: join(dir, "fallback"),
-        BITVOID_IPC_PATH: makeIpcPath(dir, "fallback"),
-        BITVOID_IPC_ENABLED: "true",
-        BITVOID_MDNS_ENABLED: "false",
-        BITVOID_LOGGER: "false",
-        BITVOID_TEST_FAST_HASH: "true"
+        AIRMESH_HOST: "127.0.0.1",
+        AIRMESH_PORT: String(blocker.port),
+        AIRMESH_TOKEN_SECRET: "b".repeat(48),
+        AIRMESH_DATA_DIR: join(dir, "fallback"),
+        AIRMESH_IPC_PATH: makeIpcPath(dir, "fallback"),
+        AIRMESH_IPC_ENABLED: "true",
+        AIRMESH_MDNS_ENABLED: "false",
+        AIRMESH_LOGGER: "false",
+        AIRMESH_TEST_FAST_HASH: "true"
       }
     });
     const info = await fallbackServer.start();
@@ -106,8 +106,8 @@ test("createServerInstance.start automatically falls back when preferred port is
   }
 });
 
-test("src/server.js persists early bootstrap and startup failure diagnostics to bitvoid-server.log before exit", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "bv-boot-log-"));
+test("src/server.js persists early bootstrap and startup failure diagnostics to airmesh-server.log before exit", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "am-boot-log-"));
   try {
     const exitCode = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [join(repoRoot, "src", "server.js")], {
@@ -115,8 +115,8 @@ test("src/server.js persists early bootstrap and startup failure diagnostics to 
         env: {
           ...process.env,
           DOTENV_CONFIG_PATH: join(dir, "nonexistent.env"),
-          BITVOID_DATA_DIR: dir,
-          BITVOID_TOKEN_SECRET: "short-secret"
+          AIRMESH_DATA_DIR: dir,
+          AIRMESH_TOKEN_SECRET: "short-secret"
         },
         stdio: ["ignore", "pipe", "pipe"]
       });
@@ -125,12 +125,12 @@ test("src/server.js persists early bootstrap and startup failure diagnostics to 
     });
 
     assert.equal(exitCode, 1);
-    const logPath = join(dir, "logs", "bitvoid-server.log");
+    const logPath = join(dir, "logs", "airmesh-server.log");
     assert.equal(existsSync(logPath), true, "Bootstrap log file must exist even when loadConfig throws");
 
     const lines = readFileSync(logPath, "utf8").trim().split(/\r?\n/).map((l) => JSON.parse(l));
     assert.ok(lines.some((entry) => entry.eventCode === "server.booting"));
-    assert.ok(lines.some((entry) => entry.eventCode === "server.startup_failed" && /BITVOID_TOKEN_SECRET/.test(entry.message)));
+    assert.ok(lines.some((entry) => entry.eventCode === "server.startup_failed" && /AIRMESH_TOKEN_SECRET/.test(entry.message)));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

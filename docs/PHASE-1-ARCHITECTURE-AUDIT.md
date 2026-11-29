@@ -1,7 +1,7 @@
 # AirMesh Phase 1 — Architecture Audit and Implementation Specification
 
 **Audit date:** 2026-11-27  
-**Scope:** `nozaqk/Bitvoid-Server` and `nozaqk/BitVoid`, both default branches (`main`)  
+**Scope:** `nozaqk/AirMesh-Server` and `nozaqk/AirMesh`, both default branches (`main`)  
 **Change type:** Documentation only. No application source, schema, runtime, or release workflow was changed in this phase.
 
 ## 1. Executive decision
@@ -28,12 +28,12 @@ The approved product boundary remains:
 
 ### 2.1 AirMesh Server
 
-- Repository: https://github.com/nozaqk/Bitvoid-Server
+- Repository: https://github.com/nozaqk/AirMesh-Server
 - Default branch: `main`
-- Audited head: [`6b85189f57fe160f9a544e5c8cd856bfdac9fe5b`](https://github.com/nozaqk/Bitvoid-Server/commit/6b85189f57fe160f9a544e5c8cd856bfdac9fe5b)
-- Latest inspected source commit before the README-only head: [`9ab0b38909f21786c2a770b6d011bebade517901`](https://github.com/nozaqk/Bitvoid-Server/commit/9ab0b38909f21786c2a770b6d011bebade517901)
+- Audited head: [`6b85189f57fe160f9a544e5c8cd856bfdac9fe5b`](https://github.com/nozaqk/AirMesh-Server/commit/6b85189f57fe160f9a544e5c8cd856bfdac9fe5b)
+- Latest inspected source commit before the README-only head: [`9ab0b38909f21786c2a770b6d011bebade517901`](https://github.com/nozaqk/AirMesh-Server/commit/9ab0b38909f21786c2a770b6d011bebade517901)
 - No open pull requests were returned by the repository's open-PR query at audit time.
-- PR [#19 — cross-platform Server foundation](https://github.com/nozaqk/Bitvoid-Server/pull/19) is merged.
+- PR [#19 — cross-platform Server foundation](https://github.com/nozaqk/AirMesh-Server/pull/19) is merged.
 - Recent history also includes the removal of the ESP-12E firmware and the addition of mDNS discovery and the current portable Server README.
 
 Inspected files:
@@ -48,14 +48,14 @@ Inspected files:
 
 ### 2.2 Android application
 
-- Repository: https://github.com/nozaqk/BitVoid
+- Repository: https://github.com/nozaqk/AirMesh
 - Default branch: `main`
-- Audited head: [`7f2aa122166991bef1d4ae69be4456cb9abc0ced`](https://github.com/nozaqk/BitVoid/commit/7f2aa122166991bef1d4ae69be4456cb9abc0ced)
+- Audited head: [`7f2aa122166991bef1d4ae69be4456cb9abc0ced`](https://github.com/nozaqk/AirMesh/commit/7f2aa122166991bef1d4ae69be4456cb9abc0ced)
 - No open pull requests were returned by the repository's open-PR query at audit time.
-- PR [#68 — remove the ESP Gateway requirement](https://github.com/nozaqk/BitVoid/pull/68) is merged.
-- PR [#67 — automatic local discovery retry](https://github.com/nozaqk/BitVoid/pull/67) is merged.
-- PR [#65 — Server API v1 contract and Android transport](https://github.com/nozaqk/BitVoid/pull/65) is merged.
-- PR [#63 — local-first Android app foundation](https://github.com/nozaqk/BitVoid/pull/63) records 53 unit tests and a debug APK build as passing at that earlier commit. Later PRs #67 and #68 explicitly state that Android build, unit tests, and physical LAN testing were not run for those changes.
+- PR [#68 — remove the ESP Gateway requirement](https://github.com/nozaqk/AirMesh/pull/68) is merged.
+- PR [#67 — automatic local discovery retry](https://github.com/nozaqk/AirMesh/pull/67) is merged.
+- PR [#65 — Server API v1 contract and Android transport](https://github.com/nozaqk/AirMesh/pull/65) is merged.
+- PR [#63 — local-first Android app foundation](https://github.com/nozaqk/AirMesh/pull/63) records 53 unit tests and a debug APK build as passing at that earlier commit. Later PRs #67 and #68 explicitly state that Android build, unit tests, and physical LAN testing were not run for those changes.
 
 Inspected files:
 
@@ -65,16 +65,16 @@ Inspected files:
 - `gradle/libs.versions.toml`
 - `app/build.gradle.kts`
 - `app/src/main/AndroidManifest.xml`
-- `app/src/main/java/com/bitvoid/network/auth/BitVoidAccountAuth.kt`
-- `app/src/main/java/com/bitvoid/network/backend/BitVoidLocalDiscovery.kt`
-- `app/src/main/java/com/bitvoid/network/backend/BitVoidBackendConnectionManager.kt`
-- `app/src/main/java/com/bitvoid/network/local/BitVoidLocalApi.kt`
-- `app/src/main/java/com/bitvoid/network/local/BitVoidLocalViewModel.kt`
-- `app/src/main/java/com/bitvoid/network/local/BitVoidLocalCredentials.kt`
-- `app/src/main/java/com/bitvoid/network/local/BitVoidLocalStore.kt`
-- `app/src/main/java/com/bitvoid/network/ui/BitVoidViewModel.kt`
-- `app/src/main/java/com/bitvoid/network/server/BitVoidLocalServer.kt`
-- `app/src/main/java/com/bitvoid/network/service/BitVoidForegroundService.kt`
+- `app/src/main/java/com/airmesh/network/auth/AirMeshAccountAuth.kt`
+- `app/src/main/java/com/airmesh/network/backend/AirMeshLocalDiscovery.kt`
+- `app/src/main/java/com/airmesh/network/backend/AirMeshBackendConnectionManager.kt`
+- `app/src/main/java/com/airmesh/network/local/AirMeshLocalApi.kt`
+- `app/src/main/java/com/airmesh/network/local/AirMeshLocalViewModel.kt`
+- `app/src/main/java/com/airmesh/network/local/AirMeshLocalCredentials.kt`
+- `app/src/main/java/com/airmesh/network/local/AirMeshLocalStore.kt`
+- `app/src/main/java/com/airmesh/network/ui/AirMeshViewModel.kt`
+- `app/src/main/java/com/airmesh/network/server/AirMeshLocalServer.kt`
+- `app/src/main/java/com/airmesh/network/service/AirMeshForegroundService.kt`
 - `.github/workflows/release.yml`
 - `docs/SERVER-API-V1.md`
 
@@ -200,8 +200,8 @@ The dashboard must be able to identify and manage Nodes. A plain username lookup
 
 The Android repository currently has two overlapping authentication/network paths:
 
-1. `BitVoidAccountAuth` in `app/src/main/java/com/bitvoid/network/auth/BitVoidAccountAuth.kt` calls the Server's current `/api/v1/account/register`, `/login`, and `/recover` endpoints and stores the returned account token in Keystore-backed preferences. `BitVoidViewModel` invokes this flow for create-account, login, and recovery.
-2. `BitVoidLocalApi` and `BitVoidLocalViewModel` still use the older device-pairing path and separate `BitVoidLocalCredentials` storage. They call `/api/v1/pairing/request`, `/api/v1/users/register`, conversations, and message endpoints that the current Server does not implement.
+1. `AirMeshAccountAuth` in `app/src/main/java/com/airmesh/network/auth/AirMeshAccountAuth.kt` calls the Server's current `/api/v1/account/register`, `/login`, and `/recover` endpoints and stores the returned account token in Keystore-backed preferences. `AirMeshViewModel` invokes this flow for create-account, login, and recovery.
+2. `AirMeshLocalApi` and `AirMeshLocalViewModel` still use the older device-pairing path and separate `AirMeshLocalCredentials` storage. They call `/api/v1/pairing/request`, `/api/v1/users/register`, conversations, and message endpoints that the current Server does not implement.
 
 This means the app has an account-authentication client, but the account token and the local messaging/device token are not yet one coherent session lifecycle.
 
@@ -222,17 +222,17 @@ The Android `docs/SERVER-API-V1.md` still describes pairing endpoints and an API
 
 ### 5.2 Discovery and hosting compatibility
 
-- Android defaults to `http://bitvoid.local:8787`.
-- The Android README describes `bitvoid-server.local` and `_bitvoid-server._tcp`.
-- The Android discovery implementation resolves `bitvoid.local` and scans `_http._tcp.`.
-- The Server currently advertises a Bonjour HTTP service named `AirMesh Server`; its Server API document describes the custom `_bitvoid-server._tcp` service and `bitvoid-server.local` hostname.
+- Android defaults to `http://airmesh.local:8787`.
+- The Android README describes `airmesh-server.local` and `_airmesh-server._tcp`.
+- The Android discovery implementation resolves `airmesh.local` and scans `_http._tcp.`.
+- The Server currently advertises a Bonjour HTTP service named `AirMesh Server`; its Server API document describes the custom `_airmesh-server._tcp` service and `airmesh-server.local` hostname.
 - Standardize the service type, instance naming, hostname, TXT identity fields, and fallback rules. mDNS discovery is link-local and should not be expected to cross routers or VPN sites.
-- Android's current URL allowlist accepts a narrow set of private IPv4 addresses and `bitvoid.local`. It does not support arbitrary trusted VPN DNS names, IPv6 ULA, or common overlay-VPN address ranges. Replace the raw private-IP-only rule with explicit trusted Server profiles that verify the Server ID and TLS identity. Do not simply allow every public host.
-- `BitVoidBackendConnectionManager` currently selects the local Server or offline; its CLOUD enum/config fields are retained but cloud hosting is not selected. Add a deliberate self-hosted/central-host profile model rather than silently falling back to an Internet endpoint.
+- Android's current URL allowlist accepts a narrow set of private IPv4 addresses and `airmesh.local`. It does not support arbitrary trusted VPN DNS names, IPv6 ULA, or common overlay-VPN address ranges. Replace the raw private-IP-only rule with explicit trusted Server profiles that verify the Server ID and TLS identity. Do not simply allow every public host.
+- `AirMeshBackendConnectionManager` currently selects the local Server or offline; its CLOUD enum/config fields are retained but cloud hosting is not selected. Add a deliberate self-hosted/central-host profile model rather than silently falling back to an Internet endpoint.
 
 ### 5.3 Android-as-client migration
 
-The Android repository still contains `BitVoidLocalServer` (NanoWSD, port 8080) and `BitVoidForegroundService` code that can start an embedded local HTTP server. This is legacy behavior that conflicts with the approved desktop Server being the authority. Do not delete it blindly: first map every endpoint, data store, notification, media, and signaling responsibility to the desktop Server; migrate existing user data where necessary; then disable/remove the embedded Server and keep only client-side background work that Android legitimately needs (notifications, upload/download, reconnect, and call handling).
+The Android repository still contains `AirMeshLocalServer` (NanoWSD, port 8080) and `AirMeshForegroundService` code that can start an embedded local HTTP server. This is legacy behavior that conflicts with the approved desktop Server being the authority. Do not delete it blindly: first map every endpoint, data store, notification, media, and signaling responsibility to the desktop Server; migrate existing user data where necessary; then disable/remove the embedded Server and keep only client-side background work that Android legitimately needs (notifications, upload/download, reconnect, and call handling).
 
 The Android manifest currently allows cleartext traffic application-wide. Keep any temporary development-only local HTTP exception narrowly scoped, then require validated HTTPS/WSS for production and remote profiles.
 

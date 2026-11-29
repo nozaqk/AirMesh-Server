@@ -1,4 +1,4 @@
-name: CI — BitVoid Server & Native Desktop
+name: CI — AirMesh Server & Native Desktop
 
 on:
   pull_request:
@@ -40,7 +40,7 @@ jobs:
       - name: Validate macOS launchd packaging
         if: runner.os == 'macOS'
         run: |
-          plutil -lint packaging/macos/com.bitvoid.server.plist
+          plutil -lint packaging/macos/com.airmesh.server.plist
           bash -n packaging/macos/start-server.sh
           bash -n "packaging/macos/Install AirMesh Server.command"
           bash -n "packaging/macos/Uninstall AirMesh Server Service.command"
@@ -50,14 +50,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          [xml]$service = Get-Content packaging/windows/BitVoidServer.xml -Raw
-          if ($service.service.id -ne "BitVoidServer") { throw "Unexpected Windows service ID." }
+          [xml]$service = Get-Content packaging/windows/AirMeshServer.xml -Raw
+          if ($service.service.id -ne "AirMeshServer") { throw "Unexpected Windows service ID." }
           if ($service.service.executable -ne "%BASE%\runtime\node.exe") { throw "Unexpected Node runtime path." }
           if ($service.service.ChildNodes | Where-Object { $_.Name -eq "envFile" }) { throw "WinSW must not read the protected environment file during installer commands." }
           if ($service.service.arguments -ne '"%BASE%\server\src\server.js"') { throw "Unexpected Server entry point arguments." }
           $dotenvPath = $service.service.env | Where-Object { $_.name -eq "DOTENV_CONFIG_PATH" }
-          if (-not $dotenvPath -or $dotenvPath.value -ne "C:\ProgramData\BitVoidServer\server.env") { throw "Expected absolute protected DOTENV_CONFIG_PATH service environment." }
-          [xml]$manifest = Get-Content desktop/bitvoid-server-desktop.manifest -Raw
+          if (-not $dotenvPath -or $dotenvPath.value -ne "C:\ProgramData\AirMeshServer\server.env") { throw "Expected absolute protected DOTENV_CONFIG_PATH service environment." }
+          [xml]$manifest = Get-Content desktop/airmesh-server-desktop.manifest -Raw
           $executionLevel = $manifest.assembly.trustInfo.security.requestedPrivileges.requestedExecutionLevel
           if (-not $executionLevel -or $executionLevel.level -ne "requireAdministrator") { throw "Desktop dashboard must request elevation to control the Windows service." }
           $tokens = $null
@@ -80,12 +80,12 @@ jobs:
             Write-Host "::error::$msg"
             break
           }
-          $stage = Join-Path $env:RUNNER_TEMP "bitvoid-service-ci"
-          $dataDir = Join-Path $env:ProgramData "BitVoidServer"
+          $stage = Join-Path $env:RUNNER_TEMP "airmesh-service-ci"
+          $dataDir = Join-Path $env:ProgramData "AirMeshServer"
           New-Item -ItemType Directory -Force -Path "$stage\server", "$stage\runtime", "$stage\packaging\windows" | Out-Null
           Copy-Item -Recurse package.json, package-lock.json, src, bin, node_modules "$stage\server\"
           Copy-Item (Get-Command node).Source "$stage\runtime\node.exe"
-          Copy-Item packaging\windows\BitVoidServer.xml "$stage\BitVoidServer.xml"
+          Copy-Item packaging\windows\AirMeshServer.xml "$stage\AirMeshServer.xml"
           Copy-Item packaging\windows\install-service.ps1 "$stage\packaging\windows\install-service.ps1"
 
           $headers = @{ Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
@@ -94,8 +94,8 @@ jobs:
           $asset = $release.assets | Where-Object { $_.name -eq "WinSW-x64.exe" } | Select-Object -First 1
           if (-not $asset) { throw "Pinned WinSW x64 release asset was not found." }
           if ($asset.digest -notmatch "^sha256:[A-Fa-f0-9]{64}$") { throw "WinSW release asset has no valid published SHA-256 digest." }
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$stage\BitVoidServer.exe"
-          $actual = (Get-FileHash "$stage\BitVoidServer.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$stage\AirMeshServer.exe"
+          $actual = (Get-FileHash "$stage\AirMeshServer.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $asset.digest.Substring(7).ToLowerInvariant()) { throw "WinSW SHA-256 verification failed." }
 
           $installScript = "$stage\packaging\windows\install-service.ps1"
@@ -121,14 +121,14 @@ jobs:
             }
             if (-not $healthy) {
               Write-Host "Service status:"
-              Get-Service -Name "BitVoidServer" | Format-List * | Out-String | Write-Host
+              Get-Service -Name "AirMeshServer" | Format-List * | Out-String | Write-Host
               Write-Host "Server data files:"
               Get-ChildItem -LiteralPath $dataDir -Recurse -Force -ErrorAction SilentlyContinue | Select-Object FullName, Length, LastWriteTime | Format-Table -AutoSize | Out-String | Write-Host
               foreach ($log in @(
-                (Join-Path $dataDir "logs\bitvoid-server.log"),
-                (Join-Path $dataDir "service-logs\BitVoidServer.wrapper.log"),
-                (Join-Path $dataDir "service-logs\BitVoidServer.out.log"),
-                (Join-Path $dataDir "service-logs\BitVoidServer.err.log")
+                (Join-Path $dataDir "logs\airmesh-server.log"),
+                (Join-Path $dataDir "service-logs\AirMeshServer.wrapper.log"),
+                (Join-Path $dataDir "service-logs\AirMeshServer.out.log"),
+                (Join-Path $dataDir "service-logs\AirMeshServer.err.log")
               )) {
                 if (Test-Path -LiteralPath $log) {
                   Write-Host "---- $log ----"
@@ -137,7 +137,7 @@ jobs:
               }
               throw "Windows service did not become healthy on port 8787."
             }
-            $service = Get-Service -Name "BitVoidServer"
+            $service = Get-Service -Name "AirMeshServer"
             if ($service.Status -ne "Running") { throw "Windows service is not running." }
           } finally {
             & $installScript -Action uninstall -InstallDir $stage -DataDir $dataDir

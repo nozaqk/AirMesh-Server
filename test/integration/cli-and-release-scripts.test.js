@@ -7,33 +7,33 @@ import { tmpdir } from "node:os";
 import { createTestServer } from "../helpers/testContext.js";
 
 test("CLI migration, CLI backup/verify, trust-bundle endpoint, and release checksum generator work end-to-end", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "bitvoid-cli-"));
+  const dir = mkdtempSync(join(tmpdir(), "airmesh-cli-"));
   try {
     const dbPath = join(dir, "cli.sqlite");
     const envVars = {
       ...process.env,
-      BITVOID_DATABASE_PATH: dbPath,
-      BITVOID_DATA_DIR: dir,
-      BITVOID_BACKUP_DIR: join(dir, "backups"),
-      BITVOID_MEDIA_DIR: join(dir, "media"),
-      BITVOID_BACKUP_PASSPHRASE: "CliTestBackupPassphrase#2026"
+      AIRMESH_DATABASE_PATH: dbPath,
+      AIRMESH_DATA_DIR: dir,
+      AIRMESH_BACKUP_DIR: join(dir, "backups"),
+      AIRMESH_MEDIA_DIR: join(dir, "media"),
+      AIRMESH_BACKUP_PASSPHRASE: "CliTestBackupPassphrase#2026"
     };
 
-    // 1. bin/bitvoid-migrate.js up & status
+    // 1. bin/airmesh-migrate.js up & status
     const migOut = JSON.parse(
-      execFileSync(process.execPath, ["bin/bitvoid-migrate.js", "up"], { env: envVars, encoding: "utf8" })
+      execFileSync(process.execPath, ["bin/airmesh-migrate.js", "up"], { env: envVars, encoding: "utf8" })
     );
     assert.equal(migOut.integrity.ok, true);
     assert.equal(migOut.migrated.applied.length, 5);
 
-    // 2. bin/bitvoid-backup.js create & verify
+    // 2. bin/airmesh-backup.js create & verify
     const bkpCreate = JSON.parse(
-      execFileSync(process.execPath, ["bin/bitvoid-backup.js", "create"], { env: envVars, encoding: "utf8" })
+      execFileSync(process.execPath, ["bin/airmesh-backup.js", "create"], { env: envVars, encoding: "utf8" })
     );
     assert.equal(bkpCreate.encrypted, true);
 
     const bkpVerify = JSON.parse(
-      execFileSync(process.execPath, ["bin/bitvoid-backup.js", "verify", bkpCreate.id], { env: envVars, encoding: "utf8" })
+      execFileSync(process.execPath, ["bin/airmesh-backup.js", "verify", bkpCreate.id], { env: envVars, encoding: "utf8" })
     );
     assert.equal(bkpVerify.ok, true);
 
@@ -41,7 +41,7 @@ test("CLI migration, CLI backup/verify, trust-bundle endpoint, and release check
     const distDir = join(dir, "dist");
     const artDir = join(distDir, "sub");
     execFileSync("mkdir", ["-p", artDir]);
-    writeFileSync(join(distDir, "bitvoid-server_1.1.0_amd64.deb"), "fake-deb-content");
+    writeFileSync(join(distDir, "airmesh-server_1.1.0_amd64.deb"), "fake-deb-content");
     writeFileSync(join(artDir, "AirMesh-Server-1.1.0-windows-x64-setup.exe"), "fake-exe-content");
 
     execFileSync(process.execPath, ["scripts/generate-checksums.js", distDir, "1.1.0"], { encoding: "utf8" });
@@ -59,7 +59,7 @@ test("CLI migration, CLI backup/verify, trust-bundle endpoint, and release check
       const tbRes = await fetch(`${baseUrl}/api/v1/server/trust-bundle`);
       assert.equal(tbRes.status, 200);
       const tb = await tbRes.json();
-      assert.equal(tb.data.profile.schema, "bitvoid-server-profile-v1");
+      assert.equal(tb.data.profile.schema, "airmesh-server-profile-v1");
       assert.equal(tb.data.profile.serverId, serverId);
       assert.ok(Array.isArray(tb.data.lanEndpoints));
     } finally {

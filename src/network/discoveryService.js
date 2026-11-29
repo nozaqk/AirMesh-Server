@@ -3,9 +3,9 @@ import { API_VERSION, MDNS_CONFIG } from "../config/constants.js";
 
 /**
  * Standardized link-local mDNS/DNS-SD discovery service.
- * Publishes both `_bitvoid-server._tcp` (canonical) and `_http._tcp` (Android v1 compatibility)
+ * Publishes both `_airmesh-server._tcp` (canonical) and `_http._tcp` (Android v1 compatibility)
  * with stable TXT identity fields (`serverId`, `api`, `version`, `tls`, `mode`).
- * Explicitly link-local only: disabled in VPN-only mode or when BITVOID_MDNS_ENABLED=false.
+ * Explicitly link-local only: disabled in VPN-only mode or when AIRMESH_MDNS_ENABLED=false.
  * Handles asynchronous UDP 5353 socket conflicts (e.g. Windows Dnscache / Chrome mDNS) gracefully
  * without crashing the background Server process.
  */

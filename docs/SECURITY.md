@@ -12,7 +12,7 @@
    - Account recovery revokes **all** existing sessions and immediately terminates all live WebSocket connections for that Node.
 
 3. **Sessions, Refresh Rotation & Reuse Detection (`src/services/sessionService.js`, `src/realtime/eventHub.js`):**
-   - Access JWTs are pinned to `HS256` with strict `iss` (`bitvoid-server`) and `aud` (`bitvoid-app`) verification; tokens are stored hashed (SHA-256) in SQLite.
+   - Access JWTs are pinned to `HS256` with strict `iss` (`airmesh-server`) and `aud` (`airmesh-app`) verification; tokens are stored hashed (SHA-256) in SQLite.
    - Refresh tokens (`bvr_...`, 384-bit entropy) rotate on every refresh. Presenting an already-revoked/rotated refresh token triggers **reuse detection**, defensively revoking all active sessions on that device and logging `security.refresh_token_reuse_detected`.
    - Revoking a session, revoking a device, or suspending a Node immediately closes active WebSockets (`4001`/`4003`/`4004`).
 
@@ -21,7 +21,7 @@
 
 5. **Administration Isolation & Zero Default Passwords (`src/services/adminAuthService.js`, `src/ipc/adminIpcServer.js`):**
    - No `/admin` or browser dashboard routes exist on the HTTP server.
-   - Administration runs exclusively over a local Unix domain socket or Windows Named Pipe. Unix sockets and enrollment files default to owner-only (`0600`); the Debian package explicitly grants only the dedicated `bitvoid-admin` group access (`0660` socket and `0640` enrollment file), without granting that group access to the SQLite database or Server environment secret.
+   - Administration runs exclusively over a local Unix domain socket or Windows Named Pipe. Unix sockets and enrollment files default to owner-only (`0600`); the Debian package explicitly grants only the dedicated `airmesh-admin` group access (`0660` socket and `0640` enrollment file), without granting that group access to the SQLite database or Server environment secret.
    - Administrator accounts are separate from Node accounts and use an HKDF-derived distinct JWT signing subkey (`adminSigningKey`). The built-in `AirMesh.Bit` administrator uses the default password `Airmesh123` and must change it at first sign-in; all other administration is blocked until then. The default is a known public value, so change it on every deployed server.
 
 6. **Encrypted Secrets, Encrypted Backups & Redacted Logs:**

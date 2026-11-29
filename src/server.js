@@ -17,7 +17,7 @@ function writeBootstrapLog(level, eventCode, message, context = undefined) {
       message,
       ...(context ? { context } : {})
     };
-    appendFileSync(join(logDir, "bitvoid-server.log"), `${JSON.stringify(entry)}\n`, {
+    appendFileSync(join(logDir, "airmesh-server.log"), `${JSON.stringify(entry)}\n`, {
       encoding: "utf8",
       mode: 0o600
     });

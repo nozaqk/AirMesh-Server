@@ -68,20 +68,20 @@ bool ServiceController::runOsCommand(const QString &program, const QStringList &
 }
 
 QString ServiceController::resolveWindowsServiceWrapperPath() const {
-    const QString configured = qEnvironmentVariable("BITVOID_SERVICE_WRAPPER");
+    const QString configured = qEnvironmentVariable("AIRMESH_SERVICE_WRAPPER");
     if (!configured.trimmed().isEmpty()) {
         return configured.trimmed();
     }
 #ifdef Q_OS_WIN
     const QString appDir = QCoreApplication::applicationDirPath();
-    const QString relativeCandidate = QDir::cleanPath(QDir(appDir).filePath(QStringLiteral("../BitVoidServer.exe")));
+    const QString relativeCandidate = QDir::cleanPath(QDir(appDir).filePath(QStringLiteral("../AirMeshServer.exe")));
     if (QFileInfo::exists(relativeCandidate)) {
         return relativeCandidate;
     }
     const QString progFiles = qEnvironmentVariable("ProgramFiles", QStringLiteral("C:/Program Files"));
     const QStringList fallbacks = {
-        QDir(progFiles + QStringLiteral("/BitVoid Server")).filePath(QStringLiteral("BitVoidServer.exe")),
-        QDir(progFiles + QStringLiteral("/AirMesh Server")).filePath(QStringLiteral("BitVoidServer.exe"))
+        QDir(progFiles + QStringLiteral("/AirMesh Server")).filePath(QStringLiteral("AirMeshServer.exe")),
+        QDir(progFiles + QStringLiteral("/AirMesh Server")).filePath(QStringLiteral("AirMeshServer.exe"))
     };
     for (const QString &candidate : fallbacks) {
         if (QFileInfo::exists(candidate)) {
@@ -96,7 +96,7 @@ QString ServiceController::resolveWindowsServiceWrapperPath() const {
 
 bool ServiceController::runLinuxSystemctl(const QString &action, QString *out) const {
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
-    const QStringList unitArgs = {action, QStringLiteral("bitvoid-server.service")};
+    const QStringList unitArgs = {action, QStringLiteral("airmesh-server.service")};
     if (::geteuid() != 0) {
         const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
         if (!pkexec.isEmpty()) {
@@ -123,10 +123,10 @@ bool ServiceController::startStandaloneBundledServer(QString *out) const {
         return false;
     }
 
-    QString dataDir = qEnvironmentVariable("BITVOID_DATA_DIR");
+    QString dataDir = qEnvironmentVariable("AIRMESH_DATA_DIR");
     if (dataDir.trimmed().isEmpty()) {
         const QString xdg = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-        dataDir = QDir(xdg).filePath(QStringLiteral("bitvoid-server"));
+        dataDir = QDir(xdg).filePath(QStringLiteral("airmesh-server"));
     }
     QDir().mkpath(dataDir);
     QFile::setPermissions(dataDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
@@ -136,14 +136,14 @@ bool ServiceController::startStandaloneBundledServer(QString *out) const {
         QFile envFile(envPath);
         if (envFile.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
             QTextStream ts(&envFile);
-            ts << "BITVOID_TOKEN_SECRET=" << generateRandomBase64Secret() << "\n"
-               << "BITVOID_HOST=0.0.0.0\n"
-               << "BITVOID_PORT=8787\n"
-               << "BITVOID_DISPLAY_NAME=AirMesh Local Server\n"
-               << "BITVOID_USE_OS_DATA_DIR=true\n"
-               << "BITVOID_DATA_DIR=" << dataDir << "\n"
-               << "BITVOID_DEPLOYMENT_MODE=self-hosted\n"
-               << "BITVOID_NETWORK_MODE=lan\n";
+            ts << "AIRMESH_TOKEN_SECRET=" << generateRandomBase64Secret() << "\n"
+               << "AIRMESH_HOST=0.0.0.0\n"
+               << "AIRMESH_PORT=8787\n"
+               << "AIRMESH_DISPLAY_NAME=AirMesh Local Server\n"
+               << "AIRMESH_USE_OS_DATA_DIR=true\n"
+               << "AIRMESH_DATA_DIR=" << dataDir << "\n"
+               << "AIRMESH_DEPLOYMENT_MODE=self-hosted\n"
+               << "AIRMESH_NETWORK_MODE=lan\n";
             envFile.close();
             envFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         }
@@ -154,8 +154,8 @@ bool ServiceController::startStandaloneBundledServer(QString *out) const {
     proc.setArguments({serverEntry});
     proc.setWorkingDirectory(serverDir);
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("BITVOID_USE_OS_DATA_DIR"), QStringLiteral("true"));
-    env.insert(QStringLiteral("BITVOID_DATA_DIR"), dataDir);
+    env.insert(QStringLiteral("AIRMESH_USE_OS_DATA_DIR"), QStringLiteral("true"));
+    env.insert(QStringLiteral("AIRMESH_DATA_DIR"), dataDir);
     env.insert(QStringLiteral("DOTENV_CONFIG_PATH"), envPath);
     proc.setProcessEnvironment(env);
 
@@ -175,7 +175,7 @@ bool ServiceController::startStandaloneBundledServer(QString *out) const {
 QString ServiceController::queryServiceStatus() const {
     QString out;
 #ifdef Q_OS_WIN
-    if (runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("query"), QStringLiteral("BitVoidServer")}, &out)) {
+    if (runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("query"), QStringLiteral("AirMeshServer")}, &out)) {
         if (out.contains(QStringLiteral("RUNNING"), Qt::CaseInsensitive)) return QStringLiteral("running");
         if (out.contains(QStringLiteral("STOPPED"), Qt::CaseInsensitive)) return QStringLiteral("stopped");
         return QStringLiteral("transitioning");
@@ -185,7 +185,7 @@ QString ServiceController::queryServiceStatus() const {
     if (runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("list")}, &out)) {
         const QStringList lines = out.split(QLatin1Char('\n'));
         for (const QString &line : lines) {
-            if (!line.trimmed().endsWith(QStringLiteral("com.bitvoid.server"))) continue;
+            if (!line.trimmed().endsWith(QStringLiteral("com.airmesh.server"))) continue;
             const QStringList columns = line.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
             if (columns.size() >= 3) {
                 return columns.first() == QStringLiteral("-")
@@ -196,7 +196,7 @@ QString ServiceController::queryServiceStatus() const {
     }
     return QStringLiteral("not-installed");
 #else
-    if (runOsCommand(QStringLiteral("systemctl"), {QStringLiteral("is-active"), QStringLiteral("bitvoid-server.service")}, &out)) {
+    if (runOsCommand(QStringLiteral("systemctl"), {QStringLiteral("is-active"), QStringLiteral("airmesh-server.service")}, &out)) {
         return QStringLiteral("running");
     }
     if (out.contains(QStringLiteral("inactive")) || out.contains(QStringLiteral("failed")) || out.contains(QStringLiteral("activating"))) {
@@ -240,12 +240,12 @@ bool ServiceController::startService(QString *outputMessage) const {
     if (QFileInfo::exists(wrapper)) {
         return runOsCommand(wrapper, {QStringLiteral("start")}, outputMessage);
     }
-    return runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("start"), QStringLiteral("BitVoidServer")}, outputMessage);
+    return runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("start"), QStringLiteral("AirMeshServer")}, outputMessage);
 #elif defined(Q_OS_MACOS)
     const QString domain = QStringLiteral("gui/%1").arg(static_cast<qulonglong>(::getuid()));
     if (currentStatus == QStringLiteral("not-installed")) {
         const QString appDir = QCoreApplication::applicationDirPath();
-        const QString plistTemplate = QDir::cleanPath(QDir(appDir).filePath(QStringLiteral("../Resources/com.bitvoid.server.plist")));
+        const QString plistTemplate = QDir::cleanPath(QDir(appDir).filePath(QStringLiteral("../Resources/com.airmesh.server.plist")));
         const QString bundleRoot = QDir::cleanPath(QDir(appDir).filePath(QStringLiteral("../..")));
         if (QFileInfo::exists(plistTemplate)) {
             QFile srcFile(plistTemplate);
@@ -253,10 +253,10 @@ bool ServiceController::startService(QString *outputMessage) const {
                 QString plistContent = QString::fromUtf8(srcFile.readAll());
                 srcFile.close();
                 plistContent.replace(QStringLiteral("/Applications/AirMesh Server.app"), bundleRoot);
-                plistContent.replace(QStringLiteral("/Applications/BitVoid Server.app"), bundleRoot);
+                plistContent.replace(QStringLiteral("/Applications/AirMesh Server.app"), bundleRoot);
                 const QString launchAgentsDir = QDir::home().filePath(QStringLiteral("Library/LaunchAgents"));
                 QDir().mkpath(launchAgentsDir);
-                const QString plistDest = QDir(launchAgentsDir).filePath(QStringLiteral("com.bitvoid.server.plist"));
+                const QString plistDest = QDir(launchAgentsDir).filePath(QStringLiteral("com.airmesh.server.plist"));
                 QFile dstFile(plistDest);
                 if (dstFile.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
                     dstFile.write(plistContent.toUtf8());
@@ -265,15 +265,15 @@ bool ServiceController::startService(QString *outputMessage) const {
                     QString ignored;
                     runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("bootout"), domain, plistDest}, &ignored);
                     runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("bootstrap"), domain, plistDest}, outputMessage);
-                    runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("enable"), domain + QStringLiteral("/com.bitvoid.server")}, &ignored);
+                    runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("enable"), domain + QStringLiteral("/com.airmesh.server")}, &ignored);
                 }
             }
         }
     }
-    if (runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("kickstart"), QStringLiteral("-k"), domain + QStringLiteral("/com.bitvoid.server")}, outputMessage)) {
+    if (runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("kickstart"), QStringLiteral("-k"), domain + QStringLiteral("/com.airmesh.server")}, outputMessage)) {
         return true;
     }
-    return runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("start"), QStringLiteral("com.bitvoid.server")}, outputMessage);
+    return runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("start"), QStringLiteral("com.airmesh.server")}, outputMessage);
 #else
     if (currentStatus == QStringLiteral("not-installed")) {
         if (startStandaloneBundledServer(outputMessage)) {
@@ -290,9 +290,9 @@ bool ServiceController::stopService(QString *outputMessage) const {
     if (QFileInfo::exists(wrapper)) {
         return runOsCommand(wrapper, {QStringLiteral("stop")}, outputMessage);
     }
-    return runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("stop"), QStringLiteral("BitVoidServer")}, outputMessage);
+    return runOsCommand(QStringLiteral("sc.exe"), {QStringLiteral("stop"), QStringLiteral("AirMeshServer")}, outputMessage);
 #elif defined(Q_OS_MACOS)
-    return runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("stop"), QStringLiteral("com.bitvoid.server")}, outputMessage);
+    return runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("stop"), QStringLiteral("com.airmesh.server")}, outputMessage);
 #else
     return runLinuxSystemctl(QStringLiteral("stop"), outputMessage);
 #endif
@@ -317,7 +317,7 @@ bool ServiceController::restartService(QString *outputMessage) const {
     return startService(outputMessage);
 #elif defined(Q_OS_MACOS)
     const QString domain = QStringLiteral("gui/%1").arg(static_cast<qulonglong>(::getuid()));
-    if (runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("kickstart"), QStringLiteral("-k"), domain + QStringLiteral("/com.bitvoid.server")}, outputMessage)) {
+    if (runOsCommand(QStringLiteral("launchctl"), {QStringLiteral("kickstart"), QStringLiteral("-k"), domain + QStringLiteral("/com.airmesh.server")}, outputMessage)) {
         return true;
     }
     QString stopOut;
@@ -332,25 +332,25 @@ bool ServiceController::restartService(QString *outputMessage) const {
 }
 
 QString ServiceController::resolveDefaultLogFilePath() {
-    const QByteArray envLogDir = qgetenv("BITVOID_LOG_DIR");
+    const QByteArray envLogDir = qgetenv("AIRMESH_LOG_DIR");
     if (!envLogDir.isEmpty()) {
-        return QDir(QString::fromUtf8(envLogDir)).filePath(QStringLiteral("bitvoid-server.log"));
+        return QDir(QString::fromUtf8(envLogDir)).filePath(QStringLiteral("airmesh-server.log"));
     }
 #ifdef Q_OS_WIN
     const QString progData = qEnvironmentVariable("PROGRAMDATA", QStringLiteral("C:/ProgramData"));
-    return QDir(progData + QStringLiteral("/BitVoidServer/logs")).filePath(QStringLiteral("bitvoid-server.log"));
+    return QDir(progData + QStringLiteral("/AirMeshServer/logs")).filePath(QStringLiteral("airmesh-server.log"));
 #elif defined(Q_OS_MACOS)
-    const QString dataDir = QDir::home().filePath(QStringLiteral("Library/Application Support/BitVoidServer"));
-    return QDir(dataDir + QStringLiteral("/logs")).filePath(QStringLiteral("bitvoid-server.log"));
+    const QString dataDir = QDir::home().filePath(QStringLiteral("Library/Application Support/AirMeshServer"));
+    return QDir(dataDir + QStringLiteral("/logs")).filePath(QStringLiteral("airmesh-server.log"));
 #else
-    const QByteArray envDataDir = qgetenv("BITVOID_DATA_DIR");
+    const QByteArray envDataDir = qgetenv("AIRMESH_DATA_DIR");
     if (!envDataDir.isEmpty()) {
-        return QDir(QString::fromUtf8(envDataDir) + QStringLiteral("/logs")).filePath(QStringLiteral("bitvoid-server.log"));
+        return QDir(QString::fromUtf8(envDataDir) + QStringLiteral("/logs")).filePath(QStringLiteral("airmesh-server.log"));
     }
-    const QString sysLog = QStringLiteral("/var/lib/bitvoid-server/logs/bitvoid-server.log");
+    const QString sysLog = QStringLiteral("/var/lib/airmesh-server/logs/airmesh-server.log");
     if (QFileInfo::exists(sysLog)) return sysLog;
     const QString xdg = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    return QDir(xdg + QStringLiteral("/bitvoid-server/logs")).filePath(QStringLiteral("bitvoid-server.log"));
+    return QDir(xdg + QStringLiteral("/airmesh-server/logs")).filePath(QStringLiteral("airmesh-server.log"));
 #endif
 }
 
@@ -359,13 +359,13 @@ QStringList ServiceController::resolveOfflineLogPaths() {
     paths.append(resolveDefaultLogFilePath());
 #ifdef Q_OS_WIN
     const QString progData = qEnvironmentVariable("PROGRAMDATA", QStringLiteral("C:/ProgramData"));
-    const QString svcLogs = progData + QStringLiteral("/BitVoidServer/service-logs");
-    paths.append(QDir(svcLogs).filePath(QStringLiteral("BitVoidServer.err.log")));
-    paths.append(QDir(svcLogs).filePath(QStringLiteral("BitVoidServer.out.log")));
-    paths.append(QDir(svcLogs).filePath(QStringLiteral("BitVoidServer.wrapper.log")));
+    const QString svcLogs = progData + QStringLiteral("/AirMeshServer/service-logs");
+    paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.err.log")));
+    paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.out.log")));
+    paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.wrapper.log")));
 #elif defined(Q_OS_MACOS)
-    paths.append(QStringLiteral("/tmp/bitvoid-server.stderr.log"));
-    paths.append(QStringLiteral("/tmp/bitvoid-server.stdout.log"));
+    paths.append(QStringLiteral("/tmp/airmesh-server.stderr.log"));
+    paths.append(QStringLiteral("/tmp/airmesh-server.stdout.log"));
 #endif
     return paths;
 }
@@ -389,10 +389,10 @@ QStringList ServiceController::readOfflineDiskLogs(int maxLines) const {
         QString journalOut;
         if (runOsCommand(
                 QStringLiteral("journalctl"),
-                {QStringLiteral("-u"), QStringLiteral("bitvoid-server.service"), QStringLiteral("-n"), QString::number(qMax(20, maxLines)), QStringLiteral("--no-pager")},
+                {QStringLiteral("-u"), QStringLiteral("airmesh-server.service"), QStringLiteral("-n"), QString::number(qMax(20, maxLines)), QStringLiteral("--no-pager")},
                 &journalOut
             ) && !journalOut.trimmed().isEmpty()) {
-            combined.append(QStringLiteral("=== systemd journal (bitvoid-server.service) ==="));
+            combined.append(QStringLiteral("=== systemd journal (airmesh-server.service) ==="));
             combined.append(journalOut.split(QLatin1Char('\n')));
         }
     }

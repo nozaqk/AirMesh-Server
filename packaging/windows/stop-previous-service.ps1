@@ -1,11 +1,11 @@
 # Stops a previously installed AirMesh Server service before the installer replaces its files.
-# Called by bitvoid-server.iss (ssInstall). Windows PowerShell 5.1 compatible.
+# Called by airmesh-server.iss (ssInstall). Windows PowerShell 5.1 compatible.
 #
 # Exit codes:
 #   0  service absent, or stopped (possibly after a forced stop of its own processes)
 #   2  service (or its wrapper/node processes) still running; installer must not overwrite files
 param(
-    [string]$ServiceName = "BitVoidServer",
+    [string]$ServiceName = "AirMeshServer",
     [string]$InstallDir = "",
     [string]$LogPath = ""
 )

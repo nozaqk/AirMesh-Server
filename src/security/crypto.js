@@ -39,12 +39,12 @@ export function safeEqual(a, b) {
 /**
  * Derive a purpose-separated 32-byte key from a master secret using HKDF-SHA256.
  */
-export function deriveSubkey(masterSecret, purpose, salt = "bitvoid-server-v1", length = 32) {
+export function deriveSubkey(masterSecret, purpose, salt = "airmesh-server-v1", length = 32) {
   const derived = hkdfSync(
     "sha256",
     Buffer.from(masterSecret, "utf8"),
     Buffer.from(salt, "utf8"),
-    Buffer.from(`bitvoid:${purpose}`, "utf8"),
+    Buffer.from(`airmesh:${purpose}`, "utf8"),
     length
   );
   return Buffer.from(derived);

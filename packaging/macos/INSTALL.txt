@@ -13,8 +13,8 @@ To remove only the background service, run "Uninstall AirMesh Server Service.com
 This preserves the app, database, media, backups, logs, and Server configuration.
 
 Server data:
-  ~/Library/Application Support/BitVoidServer
+  ~/Library/Application Support/AirMeshServer
 
 Dashboard logs:
-  /tmp/bitvoid-server.stdout.log
-  /tmp/bitvoid-server.stderr.log
+  /tmp/airmesh-server.stdout.log
+  /tmp/airmesh-server.stderr.log

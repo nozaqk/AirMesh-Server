@@ -7,7 +7,7 @@ import { createTestServer } from "../helpers/testContext.js";
 
 test("Security controls: account-keyed brute-force lockout, JWT tampering rejection, SQLi safety, cross-Node isolation, log redaction, and no browser admin route", async () => {
   const env = await createTestServer({
-    BITVOID_AUTH_RATE_LIMIT_MAX: "5"
+    AIRMESH_AUTH_RATE_LIMIT_MAX: "5"
   });
   try {
     const { baseUrl } = await env.listen();
@@ -51,7 +51,7 @@ test("Security controls: account-keyed brute-force lockout, JWT tampering reject
     // 2. JWT algorithm confusion ("none") & forged secret rejection
     const headerNone = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
     const payloadForged = Buffer.from(
-      JSON.stringify({ sub: regA.account.id, username: "alice_sec", sid: "fake", iss: "bitvoid-server", aud: "bitvoid-app" })
+      JSON.stringify({ sub: regA.account.id, username: "alice_sec", sid: "fake", iss: "airmesh-server", aud: "airmesh-app" })
     ).toString("base64url");
     const noneToken = `${headerNone}.${payloadForged}.`;
     const noneRes = await fetch(`${baseUrl}/api/v1/me`, {
@@ -62,7 +62,7 @@ test("Security controls: account-keyed brute-force lockout, JWT tampering reject
     const wrongSecretToken = jwt.sign(
       { sub: regA.account.id, username: "alice_sec", sid: "fake" },
       "completely-wrong-signing-secret-32chars!",
-      { algorithm: "HS256", issuer: "bitvoid-server", audience: "bitvoid-app" }
+      { algorithm: "HS256", issuer: "airmesh-server", audience: "airmesh-app" }
     );
     const wrongRes = await fetch(`${baseUrl}/api/v1/me`, {
       headers: { authorization: `Bearer ${wrongSecretToken}` }
@@ -109,7 +109,7 @@ test("Security controls: account-keyed brute-force lockout, JWT tampering reject
     }
 
     // 6. Log redaction verification: NO passwords, recovery keys, or JWT tokens in log file!
-    const logPath = join(env.ctx.config.logDir, "bitvoid-server.log");
+    const logPath = join(env.ctx.config.logDir, "airmesh-server.log");
     assert.ok(existsSync(logPath), "Structured log file should exist");
     const logContents = readFileSync(logPath, "utf8");
     assert.ok(!logContents.includes("AliceTopSecretPassword!99"), "Password must never appear in logs");

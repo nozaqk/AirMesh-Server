@@ -32,7 +32,7 @@ ScrollView {
                 Layout.fillWidth: true
                 title: "TLS Transport"
                 value: tls.enabled ? "HTTPS / WSS" : "HTTP (LAN Only)"
-                subtitle: tls.enabled ? ("Expires in " + (cert.daysRemaining || 0) + " days") : "Configure BITVOID_TLS_CERT & KEY"
+                subtitle: tls.enabled ? ("Expires in " + (cert.daysRemaining || 0) + " days") : "Configure AIRMESH_TLS_CERT & KEY"
                 accentColor: tls.enabled ? "#3fb950" : "#d29922"
             }
             StatCard {

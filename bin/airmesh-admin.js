@@ -5,7 +5,7 @@ import { sendAdminIpcRequest } from "../src/ipc/adminIpcClient.js";
 
 const dataDir = resolveDefaultDataDir(process.env);
 const ipcPath = resolveDefaultIpcPath(dataDir, process.env);
-const authToken = process.env.BITVOID_ADMIN_TOKEN || null;
+const authToken = process.env.AIRMESH_ADMIN_TOKEN || null;
 
 const [, , cmd, ...args] = process.argv;
 
@@ -35,12 +35,12 @@ const COMMAND_MAP = {
       enrollmentCode: f.code,
       username: f.username,
       password: f.password,
-      clientInfo: "bitvoid-admin-cli"
+      clientInfo: "airmesh-admin-cli"
     }
   }),
   login: (f) => ({
     method: "admin.login",
-    params: { username: f.username, password: f.password, clientInfo: "bitvoid-admin-cli" }
+    params: { username: f.username, password: f.password, clientInfo: "airmesh-admin-cli" }
   }),
   overview: () => ({ method: "overview.get", params: {} }),
   nodes: (f) => ({ method: "nodes.list", params: { search: f.search || "", status: f.status || null } }),
@@ -67,7 +67,7 @@ const COMMAND_MAP = {
 if (!cmd || !COMMAND_MAP[cmd]) {
   console.error(
     `AirMesh Local Administration CLI (IPC: ${ipcPath})\n` +
-      `Usage: node bin/bitvoid-admin.js <command> [--flags]\n` +
+      `Usage: node bin/airmesh-admin.js <command> [--flags]\n` +
       `Commands: ${Object.keys(COMMAND_MAP).join(", ")}`
   );
   process.exit(1);

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <service>
-  <id>BitVoidServer</id>
+  <id>AirMeshServer</id>
   <name>AirMesh Server</name>
   <description>AirMesh local-first application Server background service.</description>
   <executable>%BASE%\runtime\node.exe</executable>
-  <env name="DOTENV_CONFIG_PATH" value="C:\ProgramData\BitVoidServer\server.env" />
+  <env name="DOTENV_CONFIG_PATH" value="C:\ProgramData\AirMeshServer\server.env" />
   <arguments>"%BASE%\server\src\server.js"</arguments>
   <workingdirectory>%BASE%\server</workingdirectory>
   <startmode>Automatic</startmode>
@@ -13,6 +13,6 @@
   <onfailure action="restart" delay="30 sec" />
   <resetfailure>1 hour</resetfailure>
   <stoptimeout>30 sec</stoptimeout>
-  <logpath>%ProgramData%\BitVoidServer\service-logs</logpath>
+  <logpath>%ProgramData%\AirMeshServer\service-logs</logpath>
   <log mode="roll" />
 </service>

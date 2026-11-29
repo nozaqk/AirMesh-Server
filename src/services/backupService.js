@@ -25,6 +25,18 @@ import { runIntegrityCheck } from "../db/database.js";
 
 const BACKUP_FORMAT_VERSION = 1;
 
+/**
+ * Additional authenticated data labels for encrypted backup bundles.
+ *
+ * New bundles are always written with the AirMesh label. `bitvoid` is retained
+ * so bundles created before the rebrand still verify and restore.
+ */
+const BACKUP_AAD_PREFIXES = Object.freeze(["airmesh", "bitvoid"]);
+
+function backupAadCandidates(saltHex) {
+  return BACKUP_AAD_PREFIXES.map((prefix) => `${prefix}-backup:${BACKUP_FORMAT_VERSION}:${saltHex}`);
+}
+
 function collectMediaFiles(mediaDir) {
   if (!mediaDir || !existsSync(mediaDir)) return [];
   const results = [];
@@ -74,11 +86,11 @@ export class BackupService {
     const createdAt = nowIso();
     const stamp = createdAt.replace(/[:.]/g, "-");
     const encrypted = Boolean(passphrase);
-    const filename = `bitvoid-backup-${stamp}-${id}.${encrypted ? "bvbackup.enc" : "bvbackup.json"}`;
+    const filename = `airmesh-backup-${stamp}-${id}.${encrypted ? "airmeshbackup.enc" : "airmeshbackup.json"}`;
     const filePath = join(this.config.backupDir, filename);
 
-    const workDir = mkdtempSync(join(tmpdir(), "bitvoid-bkp-"));
-    const tempSqlitePath = join(workDir, "bitvoid.sqlite");
+    const workDir = mkdtempSync(join(tmpdir(), "airmesh-bkp-"));
+    const tempSqlitePath = join(workDir, "airmesh.sqlite");
 
     try {
       // Consistent online SQLite backup (safe while server is running in WAL mode).
@@ -114,7 +126,7 @@ export class BackupService {
         const ciphertext = encryptAesGcm(
           JSON.stringify(bundlePayload),
           key,
-          `bitvoid-backup:${BACKUP_FORMAT_VERSION}:${saltHex}`
+          backupAadCandidates(saltHex)[0]
         );
         fileContent = JSON.stringify(
           {
@@ -219,11 +231,20 @@ export class BackupService {
         throw new Error("This backup is encrypted. Provide the backup passphrase to verify or restore.");
       }
       const key = deriveBackupKey(passphrase, envelope.saltHex);
-      const plaintext = decryptAesGcm(
-        envelope.ciphertext,
-        key,
-        `bitvoid-backup:${BACKUP_FORMAT_VERSION}:${envelope.saltHex}`
-      );
+      let plaintext = null;
+      let lastError = null;
+      // Accept bundles written before the BitVoid -> AirMesh rename.
+      for (const aad of backupAadCandidates(envelope.saltHex)) {
+        try {
+          plaintext = decryptAesGcm(envelope.ciphertext, key, aad);
+          break;
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      if (plaintext === null) {
+        throw lastError ?? new Error("Unable to decrypt backup bundle.");
+      }
       payload = JSON.parse(plaintext);
     } else {
       payload = envelope.payload;
@@ -243,7 +264,7 @@ export class BackupService {
     let record = this.db.prepare("SELECT * FROM backups WHERE id = ?").get(backupIdOrPath);
     const filePath = record ? record.file_path : resolve(backupIdOrPath);
 
-    const workDir = mkdtempSync(join(tmpdir(), "bitvoid-bkp-verify-"));
+    const workDir = mkdtempSync(join(tmpdir(), "airmesh-bkp-verify-"));
     try {
       const { payload, fileSha256 } = this._readAndParseBundle(filePath, passphrase);
 

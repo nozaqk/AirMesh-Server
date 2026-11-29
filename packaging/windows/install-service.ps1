@@ -3,7 +3,7 @@ param(
     [ValidateSet("install", "uninstall", "start", "stop", "restart")]
     [string]$Action,
     [string]$InstallDir = "",
-    [string]$DataDir = "$env:ProgramData\BitVoidServer"
+    [string]$DataDir = "$env:ProgramData\AirMeshServer"
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,16 +12,18 @@ Set-StrictMode -Version Latest
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {
     $legacyDir = Join-Path $env:ProgramFiles "BitVoid Server"
     $airmeshDir = Join-Path $env:ProgramFiles "AirMesh Server"
-    if (Test-Path -LiteralPath $legacyDir) {
+    if (Test-Path -LiteralPath $airmeshDir) {
+        $InstallDir = $airmeshDir
+    } elseif (Test-Path -LiteralPath $legacyDir) {
         $InstallDir = $legacyDir
     } else {
         $InstallDir = $airmeshDir
     }
 }
 
-$ServiceName = "BitVoidServer"
+$ServiceName = "AirMeshServer"
 $EnvFile = Join-Path $DataDir "server.env"
-$WrapperExe = Join-Path $InstallDir "BitVoidServer.exe"
+$WrapperExe = Join-Path $InstallDir "AirMeshServer.exe"
 
 function New-TokenSecret {
     $bytes = New-Object byte[] 48
@@ -80,18 +82,18 @@ function Ensure-DataAndConfig {
                 }
             }
         }
-        $existingSecret = if ($map.Contains("BITVOID_TOKEN_SECRET")) { [string]$map["BITVOID_TOKEN_SECRET"] } else { "" }
+        $existingSecret = if ($map.Contains("AIRMESH_TOKEN_SECRET")) { [string]$map["AIRMESH_TOKEN_SECRET"] } else { "" }
         if ($existingSecret.Length -lt 32 -or $existingSecret.Contains("replace-with-a-long-random-secret")) {
-            $map["BITVOID_TOKEN_SECRET"] = New-TokenSecret
+            $map["AIRMESH_TOKEN_SECRET"] = New-TokenSecret
             $needsWrite = $true
         }
-        if (-not $map.Contains("BITVOID_HOST")) { $map["BITVOID_HOST"] = "0.0.0.0"; $needsWrite = $true }
-        if (-not $map.Contains("BITVOID_PORT")) { $map["BITVOID_PORT"] = "8787"; $needsWrite = $true }
-        if (-not $map.Contains("BITVOID_DISPLAY_NAME")) { $map["BITVOID_DISPLAY_NAME"] = "AirMesh Local Server"; $needsWrite = $true }
-        if (-not $map.Contains("BITVOID_USE_OS_DATA_DIR")) { $map["BITVOID_USE_OS_DATA_DIR"] = "true"; $needsWrite = $true }
-        if (-not $map.Contains("BITVOID_DATA_DIR")) { $map["BITVOID_DATA_DIR"] = $DataDir; $needsWrite = $true }
-        if (-not $map.Contains("BITVOID_DEPLOYMENT_MODE")) { $map["BITVOID_DEPLOYMENT_MODE"] = "self-hosted"; $needsWrite = $true }
-        if (-not $map.Contains("BITVOID_NETWORK_MODE")) { $map["BITVOID_NETWORK_MODE"] = "lan"; $needsWrite = $true }
+        if (-not $map.Contains("AIRMESH_HOST")) { $map["AIRMESH_HOST"] = "0.0.0.0"; $needsWrite = $true }
+        if (-not $map.Contains("AIRMESH_PORT")) { $map["AIRMESH_PORT"] = "8787"; $needsWrite = $true }
+        if (-not $map.Contains("AIRMESH_DISPLAY_NAME")) { $map["AIRMESH_DISPLAY_NAME"] = "AirMesh Local Server"; $needsWrite = $true }
+        if (-not $map.Contains("AIRMESH_USE_OS_DATA_DIR")) { $map["AIRMESH_USE_OS_DATA_DIR"] = "true"; $needsWrite = $true }
+        if (-not $map.Contains("AIRMESH_DATA_DIR")) { $map["AIRMESH_DATA_DIR"] = $DataDir; $needsWrite = $true }
+        if (-not $map.Contains("AIRMESH_DEPLOYMENT_MODE")) { $map["AIRMESH_DEPLOYMENT_MODE"] = "self-hosted"; $needsWrite = $true }
+        if (-not $map.Contains("AIRMESH_NETWORK_MODE")) { $map["AIRMESH_NETWORK_MODE"] = "lan"; $needsWrite = $true }
 
         $rawBytes = [System.IO.File]::ReadAllBytes($EnvFile)
         if ($rawBytes.Length -ge 2 -and (
@@ -102,14 +104,14 @@ function Ensure-DataAndConfig {
             $needsWrite = $true
         }
     } else {
-        $map["BITVOID_TOKEN_SECRET"] = New-TokenSecret
-        $map["BITVOID_HOST"] = "0.0.0.0"
-        $map["BITVOID_PORT"] = "8787"
-        $map["BITVOID_DISPLAY_NAME"] = "AirMesh Local Server"
-        $map["BITVOID_USE_OS_DATA_DIR"] = "true"
-        $map["BITVOID_DATA_DIR"] = $DataDir
-        $map["BITVOID_DEPLOYMENT_MODE"] = "self-hosted"
-        $map["BITVOID_NETWORK_MODE"] = "lan"
+        $map["AIRMESH_TOKEN_SECRET"] = New-TokenSecret
+        $map["AIRMESH_HOST"] = "0.0.0.0"
+        $map["AIRMESH_PORT"] = "8787"
+        $map["AIRMESH_DISPLAY_NAME"] = "AirMesh Local Server"
+        $map["AIRMESH_USE_OS_DATA_DIR"] = "true"
+        $map["AIRMESH_DATA_DIR"] = $DataDir
+        $map["AIRMESH_DEPLOYMENT_MODE"] = "self-hosted"
+        $map["AIRMESH_NETWORK_MODE"] = "lan"
         $needsWrite = $true
     }
 
@@ -148,7 +150,7 @@ function Wait-ServiceAndIpcReady {
         $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($svc -and $svc.Status -eq "Running") {
             try {
-                $pipes = @([System.IO.Directory]::GetFiles("\\.\pipe\", "*bitvoid-server-admin*"))
+                $pipes = @([System.IO.Directory]::GetFiles("\\.\pipe\", "*airmesh-server-admin*"))
                 if ($pipes.Count -gt 0) {
                     return $true
                 }
@@ -168,10 +170,10 @@ function Wait-ServiceAndIpcReady {
 
 function Write-ServiceFailureDiagnostics {
     foreach ($logFile in @(
-        (Join-Path $DataDir "logs\bitvoid-server.log"),
-        (Join-Path $DataDir "service-logs\BitVoidServer.err.log"),
-        (Join-Path $DataDir "service-logs\BitVoidServer.out.log"),
-        (Join-Path $DataDir "service-logs\BitVoidServer.wrapper.log")
+        (Join-Path $DataDir "logs\airmesh-server.log"),
+        (Join-Path $DataDir "service-logs\AirMeshServer.err.log"),
+        (Join-Path $DataDir "service-logs\AirMeshServer.out.log"),
+        (Join-Path $DataDir "service-logs\AirMeshServer.wrapper.log")
     )) {
         if (Test-Path -LiteralPath $logFile -PathType Leaf) {
             Write-Host "---- $logFile ----"
@@ -217,7 +219,7 @@ switch ($Action) {
         if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "server\src\server.js") -PathType Leaf)) {
             throw "AirMesh Server entry point was not found under $InstallDir."
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "BitVoidServer.xml") -PathType Leaf)) {
+        if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "AirMeshServer.xml") -PathType Leaf)) {
             throw "AirMesh Server service configuration is missing."
         }
 

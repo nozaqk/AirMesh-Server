@@ -17,8 +17,8 @@ async function registerNode(baseUrl, username, deviceName = "Phone") {
 
 test("Attachments (streaming upload/download, path sanitization, authz, quota) and durable offline + multi-device sync", async () => {
   const env = await createTestServer({
-    BITVOID_MAX_UPLOAD_BYTES: "4096",
-    BITVOID_NODE_STORAGE_QUOTA_BYTES: "6000"
+    AIRMESH_MAX_UPLOAD_BYTES: "4096",
+    AIRMESH_NODE_STORAGE_QUOTA_BYTES: "6000"
   });
   try {
     const { baseUrl } = await env.listen();

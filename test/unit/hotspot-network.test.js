@@ -59,7 +59,7 @@ test("HotspotManager accurately detects Linux, Windows, and macOS capabilities w
   assert.equal(cap1.supported, true);
   assert.equal(cap1.apModeConfirmed, true);
 
-  const started = await linuxCapable.startHotspot({ ssid: "BitVoid-Lab" });
+  const started = await linuxCapable.startHotspot({ ssid: "AirMesh-Lab" });
   assert.equal(started.active, true);
   assert.equal(started.interfaceName, "wlan0");
   assert.ok(started.passphrase.length >= 16);
@@ -103,7 +103,7 @@ test("HotspotManager accurately detects Linux, Windows, and macOS capabilities w
 });
 
 test("TLS certificate loader extracts X.509 SHA-256 fingerprint and VpnProfileManager creates trusted server profiles", () => {
-  const dir = mkdtempSync(join(tmpdir(), "bitvoid-tls-"));
+  const dir = mkdtempSync(join(tmpdir(), "airmesh-tls-"));
   const db = openDatabase(":memory:");
   try {
     runMigrations(db, MIGRATIONS);
@@ -114,7 +114,7 @@ test("TLS certificate loader extracts X.509 SHA-256 fingerprint and VpnProfileMa
     execFileSync("openssl", [
       "req", "-x509", "-newkey", "rsa:2048", "-nodes",
       "-keyout", keyPath, "-out", certPath,
-      "-days", "365", "-subj", "/CN=bitvoid-vpn.internal"
+      "-days", "365", "-subj", "/CN=airmesh-vpn.internal"
     ], { stdio: "pipe" });
 
     const tlsCtx = loadTlsContext({ enabled: true, certPath, keyPath, caPath: "" });
@@ -134,12 +134,12 @@ test("TLS certificate loader extracts X.509 SHA-256 fingerprint and VpnProfileMa
       provider: "wireguard",
       endpointHost: "10.66.66.1",
       endpointPort: 8787,
-      dnsName: "bitvoid.campus.internal"
+      dnsName: "airmesh.campus.internal"
     });
     assert.equal(profile.provider, "wireguard");
     assert.equal(profile.certFingerprint256, tlsCtx.certificateInfo.fingerprint256);
 
-    const bootstrap = vpnMgr.buildTrustBootstrapPayload({ endpointUrl: "https://bitvoid.campus.internal:8787" });
+    const bootstrap = vpnMgr.buildTrustBootstrapPayload({ endpointUrl: "https://airmesh.campus.internal:8787" });
     assert.equal(bootstrap.serverId, "srv_campus01");
     assert.equal(bootstrap.tlsRequired, true);
     assert.equal(bootstrap.tlsCertFingerprint256, tlsCtx.certificateInfo.fingerprint256);
@@ -151,7 +151,7 @@ test("TLS certificate loader extracts X.509 SHA-256 fingerprint and VpnProfileMa
 });
 
 test("UpdateService compares semver and validates artifact SHA-256 digests", () => {
-  const dir = mkdtempSync(join(tmpdir(), "bitvoid-upd-"));
+  const dir = mkdtempSync(join(tmpdir(), "airmesh-upd-"));
   const db = openDatabase(":memory:");
   try {
     runMigrations(db, MIGRATIONS);
@@ -159,7 +159,7 @@ test("UpdateService compares semver and validates artifact SHA-256 digests", () 
     assert.equal(compareSemver("1.1.0", "1.1.0"), 0);
     assert.equal(compareSemver("1.0.9", "1.1.0"), -1);
 
-    const artifactPath = join(dir, "bitvoid-server-1.3.0.deb");
+    const artifactPath = join(dir, "airmesh-server-1.3.0.deb");
     writeFileSync(artifactPath, "signed-release-binary-bytes");
     const expectedHash = sha256Hex(Buffer.from("signed-release-binary-bytes"));
 
@@ -168,7 +168,7 @@ test("UpdateService compares semver and validates artifact SHA-256 digests", () 
       version: "1.3.0",
       releaseNotes: "Security improvements",
       publishedAt: "2026-12-01T00:00:00Z",
-      artifacts: [{ filename: "bitvoid-server-1.3.0.deb", platform: "linux-x64", sha256: expectedHash, sizeBytes: 27 }]
+      artifacts: [{ filename: "airmesh-server-1.3.0.deb", platform: "linux-x64", sha256: expectedHash, sizeBytes: 27 }]
     });
     assert.equal(status.updateAvailable, true);
     assert.equal(status.availableVersion, "1.3.0");

@@ -59,7 +59,7 @@ ScrollView {
                 RowLayout {
                     visible: Boolean(hotspotCap.supported)
                     spacing: 8
-                    TextField { id: ssidField; placeholderText: "SSID (default BitVoid-Local)"; text: "BitVoid-Local"; Layout.preferredWidth: 200 }
+                    TextField { id: ssidField; placeholderText: "SSID (default AirMesh-Local)"; text: "AirMesh-Local"; Layout.preferredWidth: 200 }
                     TextField { id: hsPassField; placeholderText: "WPA2/WPA3 Passphrase (auto if blank)"; echoMode: TextInput.Password; Layout.fillWidth: true }
                     Button { text: "Start Hotspot"; enabled: !hotspotState.active; onClicked: backend.startHotspot(ssidField.text, hsPassField.text) }
                     Button { text: "Stop Hotspot"; enabled: Boolean(hotspotState.active); onClicked: backend.stopHotspot() }

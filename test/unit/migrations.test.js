@@ -15,7 +15,7 @@ import { MIGRATIONS } from "../../src/db/migrations/index.js";
 import { sha256Hex } from "../../src/security/crypto.js";
 
 test("Fresh database applies all versioned migrations cleanly and idempotently", () => {
-  const dir = mkdtempSync(join(tmpdir(), "bitvoid-mig-fresh-"));
+  const dir = mkdtempSync(join(tmpdir(), "airmesh-mig-fresh-"));
   const dbPath = join(dir, "fresh.sqlite");
   try {
     const db = openDatabase(dbPath);
@@ -40,7 +40,7 @@ test("Fresh database applies all versioned migrations cleanly and idempotently",
 });
 
 test("Upgrading a legacy v1 SQLite database preserves existing server_id, accounts, bcrypt hashes, recovery hashes, and sessions with zero data loss", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "bitvoid-mig-v1-"));
+  const dir = mkdtempSync(join(tmpdir(), "airmesh-mig-v1-"));
   const dbPath = join(dir, "legacy-v1.sqlite");
   const backupDir = join(dir, "backups");
   try {

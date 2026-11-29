@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(BitVoidServerDesktop VERSION 1.2.0 LANGUAGES CXX)
+project(AirMeshServerDesktop VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,7 +10,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 N
 
 qt_standard_project_setup(REQUIRES 6.5)
 
-qt_add_executable(bitvoid-server-desktop
+qt_add_executable(airmesh-server-desktop
     src/main.cpp
     src/IpcClient.h
     src/IpcClient.cpp
@@ -22,21 +22,21 @@ qt_add_executable(bitvoid-server-desktop
 
 if(WIN32)
     # Icon-only resource: embeds the AirMesh app icon. It must not contain a manifest (see C1010001).
-    target_sources(bitvoid-server-desktop PRIVATE bitvoid-server-desktop.rc)
+    target_sources(airmesh-server-desktop PRIVATE airmesh-server-desktop.rc)
 
     # MSVC/Qt already emits the executable manifest resource. Supply the custom
     # elevation manifest as the linker input instead of compiling a second RT_MANIFEST.
-    target_link_options(bitvoid-server-desktop PRIVATE
+    target_link_options(airmesh-server-desktop PRIVATE
         "/MANIFEST:EMBED"
-        "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/bitvoid-server-desktop.manifest"
+        "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/airmesh-server-desktop.manifest"
         # Keep the linker's generated elevation snippet identical to the input manifest;
         # otherwise mt.exe fails with C1010001 (conflicting "level" values).
         "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
     )
 endif()
 
-qt_add_qml_module(bitvoid-server-desktop
-    URI BitVoidDesktop
+qt_add_qml_module(airmesh-server-desktop
+    URI AirMeshDesktop
     VERSION 1.0
     QML_FILES
         qml/Main.qml
@@ -54,16 +54,16 @@ qt_add_qml_module(bitvoid-server-desktop
         qml/views/SettingsUpdatesView.qml
 )
 
-qt_add_resources(bitvoid-server-desktop "desktop_icons"
+qt_add_resources(airmesh-server-desktop "desktop_icons"
     PREFIX "/icons"
     BASE "resources"
     FILES
         resources/app-icon.png
 )
 
-set_target_properties(bitvoid-server-desktop PROPERTIES
+set_target_properties(airmesh-server-desktop PROPERTIES
     MACOSX_BUNDLE TRUE
-    MACOSX_BUNDLE_GUI_IDENTIFIER com.bitvoid.server.desktop
+    MACOSX_BUNDLE_GUI_IDENTIFIER com.airmesh.server.desktop
     MACOSX_BUNDLE_BUNDLE_NAME "AirMesh Server"
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
@@ -71,13 +71,13 @@ set_target_properties(bitvoid-server-desktop PROPERTIES
 )
 
 if(UNIX AND NOT APPLE)
-    set_target_properties(bitvoid-server-desktop PROPERTIES
+    set_target_properties(airmesh-server-desktop PROPERTIES
         BUILD_WITH_INSTALL_RPATH TRUE
         INSTALL_RPATH "$ORIGIN/lib"
     )
 endif()
 
-target_link_libraries(bitvoid-server-desktop PRIVATE
+target_link_libraries(airmesh-server-desktop PRIVATE
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
@@ -86,7 +86,7 @@ target_link_libraries(bitvoid-server-desktop PRIVATE
     Qt6::Network
 )
 
-install(TARGETS bitvoid-server-desktop
+install(TARGETS airmesh-server-desktop
     BUNDLE DESTINATION .
     RUNTIME DESTINATION bin
 )

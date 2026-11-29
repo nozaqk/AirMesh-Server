@@ -25,7 +25,7 @@ const LEVELS = Object.freeze({
 export class LogService {
   constructor({
     logDir,
-    filename = "bitvoid-server.log",
+    filename = "airmesh-server.log",
     maxFileBytes = 5 * 1024 * 1024,
     maxRotatedFiles = 5,
     ringBufferSize = 1000,

@@ -30,7 +30,7 @@ test("Android API v1 contract: health, server info, register, login, me, recover
     assert.ok(info.meta.requestId);
     assert.ok(info.meta.serverTime);
 
-    // 3. POST /api/v1/account/register (exact Android BitVoidAccountAuth payload)
+    // 3. POST /api/v1/account/register (exact Android AirMeshAccountAuth payload)
     const regRes = await fetch(`${baseUrl}/api/v1/account/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
