@@ -49,6 +49,7 @@ jobs:
             --dest-os=android \
             --without-inspector \
             --without-intl \
+            --openssl-no-asm \
             --cross-compiling
 
       - name: Build
