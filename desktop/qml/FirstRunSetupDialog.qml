@@ -76,16 +76,8 @@ Rectangle {
                         smooth: true
                         mipmap: true
                     }
-                    // Soft mint echo behind the mark.
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: markStage.mark * 1.12
-                        height: markStage.mark * 1.12
-                        radius: width / 2
-                        color: theme.brand
-                        opacity: 0.05
-                        z: -1
-                    }
+                    // The asset carries its own glow; an extra ring here showed its
+                    // bounding square against the panel, so nothing is drawn behind it.
                 }
 
                 ColumnLayout {
@@ -306,7 +298,9 @@ Rectangle {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 170
+                                    // Compact: the offline panel is an escape hatch, and a
+                                    // tall log box pushed the whole block off centre.
+                                    Layout.preferredHeight: 116
                                     radius: theme.radiusSm
                                     color: theme.bg
                                     border.width: 1

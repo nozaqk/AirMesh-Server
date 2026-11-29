@@ -187,8 +187,12 @@ void DashboardBackend::dismissMessages() {
     setNotice(QString());
 }
 
-void DashboardBackend::loadDemoState() {
-    m_authenticated = true;
+void DashboardBackend::loadDemoState(bool withLogin) {
+    m_authenticated = !withLogin;
+    // A real launch may already have logged a failed IPC probe; leaving it would render a
+    // red "service not running" banner next to a green "Online" badge.
+    setError(QString());
+    setNotice(QString());
     m_initialized = true;
     m_serviceReachable = true;
     m_osServiceStatus = QStringLiteral("Running (automatic)");

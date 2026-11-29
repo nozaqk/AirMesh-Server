@@ -96,7 +96,8 @@ public:
 
     // Review-only: fills the model with representative data so `--screenshot` renders a
     // populated screen instead of an empty shell. Never called on a normal launch.
-    void loadDemoState();
+    // withLogin: keep the sign-in gate visible (authenticated stays false).
+    void loadDemoState(bool withLogin = false);
     Q_INVOKABLE void refreshNodes(const QString &search = QString());
     Q_INVOKABLE void setNodeStatus(const QString &nodeId, const QString &status, const QString &reason = QString());
     Q_INVOKABLE void revokeDevice(const QString &deviceId);

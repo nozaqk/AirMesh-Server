@@ -162,6 +162,7 @@ int main(int argc, char *argv[]) {
             backend.loadDemoState();
         } else {
             engine.rootContext()->setContextProperty(QStringLiteral("previewTab"), -1);
+            backend.loadDemoState(true);
         }
         engine.load(url);
         if (engine.rootObjects().isEmpty()) {

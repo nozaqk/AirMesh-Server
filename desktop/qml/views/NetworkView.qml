@@ -113,20 +113,19 @@ ScrollView {
                     }
                 }
 
-                // Controls. Shown whenever the hardware can host, even before the first
-                // start, so the operator never has to leave the app.
-                GridLayout {
+                // Controls. A RowLayout, not a grid: the window minimum is wide enough for
+                // one line, and a wrapping grid put the buttons on a second row that read as
+                // unrelated to the fields.
+                RowLayout {
                     Layout.fillWidth: true
                     visible: root.canHost
-                    columns: root.width >= 900 ? 4 : 2
-                    columnSpacing: 8
-                    rowSpacing: 8
+                    spacing: 8
 
                     LabeledField {
                         id: ssidField
                         Layout.fillWidth: true
                         Layout.preferredWidth: 220
-                        Layout.columnSpan: root.width >= 900 ? 1 : 2
+                        Layout.minimumWidth: 150
                         label: "Network name"
                         placeholder: "AirMesh-Local"
                         iconName: "wifi"
@@ -137,7 +136,7 @@ ScrollView {
                         id: hsPassField
                         Layout.fillWidth: true
                         Layout.preferredWidth: 240
-                        Layout.columnSpan: root.width >= 900 ? 1 : 2
+                        Layout.minimumWidth: 170
                         label: "Password"
                         placeholder: "Leave blank to generate one"
                         iconName: "lock"
@@ -145,10 +144,8 @@ ScrollView {
                         enabled: !root.hosting
                     }
                     AppButton {
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 150
-                        Layout.columnSpan: root.width >= 900 ? 1 : 1
                         Layout.alignment: Qt.AlignBottom
+                        Layout.preferredWidth: 152
                         text: root.busy ? "Starting…" : (root.hosting ? "Restart" : "Start hotspot")
                         variant: "primary"
                         busy: root.busy
@@ -156,10 +153,8 @@ ScrollView {
                         onClicked: backend.startHotspot(ssidField.text, hsPassField.text)
                     }
                     AppButton {
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 110
-                        Layout.columnSpan: root.width >= 900 ? 1 : 1
                         Layout.alignment: Qt.AlignBottom
+                        Layout.preferredWidth: 92
                         text: "Stop"
                         variant: "secondary"
                         enabled: root.hosting && !root.busy
