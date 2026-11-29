@@ -104,8 +104,28 @@ jobs:
           if ($actual -ne $asset.digest.Substring(7).ToLowerInvariant()) { throw "WinSW SHA-256 verification failed." }
 
           $installScript = "$stage\packaging\windows\install-service.ps1"
+
+          # Report the script's own transcript on failure. Write-Diag writes here, and the
+          # job log is not always downloadable, so surface it inline when a step fails.
+          function Show-ServiceTranscript([string]$Label, [string]$LogFile) {
+            Write-Host "===== $Label ====="
+            if (Test-Path -LiteralPath $LogFile) {
+              Get-Content -LiteralPath $LogFile -Tail 200 | ForEach-Object { Write-Host $_ }
+            } else {
+              Write-Host "(no transcript at $LogFile)"
+            }
+            Write-Host "===== end $Label ====="
+          }
+
+          $script:transcript = Join-Path $env:RUNNER_TEMP "airmesh-install-service.log"
+          if (Test-Path -LiteralPath $script:transcript) { Remove-Item -LiteralPath $script:transcript -Force }
+
           try {
-            & $installScript -Action install -InstallDir $stage -DataDir $dataDir
+            & $installScript -Action install -InstallDir $stage -DataDir $dataDir -LogPath $script:transcript
+            if ($LASTEXITCODE -ne 0) {
+              Show-ServiceTranscript "first install" $script:transcript
+              throw "Initial service install failed with exit code $LASTEXITCODE."
+            }
             Write-Host "Env file ACL after install:"
             & icacls.exe (Join-Path $dataDir "server.env") | Write-Host
             $healthy = $false
@@ -148,8 +168,12 @@ jobs:
             # Re-run install over the already-registered, running service. This is the
             # upgrade path users hit, and the only one that exercises service removal,
             # SCM marked-for-deletion handling, and re-creation.
-            & $installScript -Action install -InstallDir $stage -DataDir $dataDir
-            if ($LASTEXITCODE -ne 0) { throw "Reinstalling over a running service failed with exit code $LASTEXITCODE." }
+            if (Test-Path -LiteralPath $script:transcript) { Remove-Item -LiteralPath $script:transcript -Force }
+            & $installScript -Action install -InstallDir $stage -DataDir $dataDir -LogPath $script:transcript
+            if ($LASTEXITCODE -ne 0) {
+              Show-ServiceTranscript "upgrade-over-running-service" $script:transcript
+              throw "Reinstalling over a running service failed with exit code $LASTEXITCODE."
+            }
             $service = Get-Service -Name "AirMeshServer"
             if ($service.Status -ne "Running") { throw "Windows service is not running after reinstall." }
             Write-Host "Upgrade-over-existing-service path succeeded."
