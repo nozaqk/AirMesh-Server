@@ -2,6 +2,8 @@
 // or missing property fails CI instead of shipping to users.
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QFile>
+#include <QJSEngine>
 #include <QQmlContext>
 #include <QQmlComponent>
 #include <QQuickStyle>
@@ -102,18 +104,20 @@ int main(int argc, char *argv[]) {
     // Qt lays out the resource system for the application target.
     const QString qmlDir = QStringLiteral(AIRMESH_QML_DIR);
 
-    QObject *theme = nullptr;
-    QQmlComponent themeComponent(&engine, QUrl::fromLocalFile(qmlDir + QStringLiteral("/theme.js")));
-    if (!themeComponent.isReady()) {
-        qCritical() << "theme.js failed:" << themeComponent.errorString();
+    QJSEngine themeEngine;
+    QFile themeFile(qmlDir + QStringLiteral("/theme.js"));
+    if (!themeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        qCritical() << "could not open theme.js";
         return 1;
     }
-    theme = themeComponent.create();
-    if (!theme) {
-        qCritical() << "theme.js did not instantiate";
+    QJSValue tokens = themeEngine.evaluate(QString::fromUtf8(themeFile.readAll()),
+                                           QStringLiteral("theme.js"));
+    themeFile.close();
+    if (tokens.isError()) {
+        qCritical() << "theme.js failed:" << tokens.toString();
         return 1;
     }
-    engine.rootContext()->setContextProperty(QStringLiteral("theme"), theme);
+    engine.rootContext()->setContextProperty(QStringLiteral("theme"), tokens.toVariant());
 
     int failures = 0;
     QStringList screens = {

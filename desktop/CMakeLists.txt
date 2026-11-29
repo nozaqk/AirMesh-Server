@@ -99,6 +99,7 @@ if(AIRMESH_BUILD_QML_SMOKE)
     target_link_libraries(airmesh-qml-smoke PRIVATE
         Qt6::Core
         Qt6::Gui
+        Qt6::Qml
         Qt6::Quick
         Qt6::QuickControls2
     )
