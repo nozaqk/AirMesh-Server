@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.3.2}"
+VERSION="${1:-1.3.3}"
 APP_BUNDLE="${2:-dist/stage-macos/AirMesh Server.app}"
 OUT_DIR="${3:-dist}"
 
