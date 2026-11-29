@@ -82,18 +82,55 @@ test("HotspotManager accurately detects Linux, Windows, and macOS capabilities w
   assert.equal(capNoAp.supported, false);
   assert.match(capNoAp.reason, /AP/i);
 
-  // 3. Windows WinRT Enabled detection
+  // 3. Windows WinRT Enabled detection, with an *offline* PC (no Internet profile).
+  // This is the case that matters: a capable Wi-Fi card on a LAN-only machine used to be
+  // reported Unsupported because detection asked the Internet connection profile.
   const winCapable = new HotspotManager({
     platform: "win32",
     runCommand: async (cmd) => {
-      if (cmd === "powershell.exe") return { ok: true, stdout: "Enabled\r\n" };
+      if (cmd === "powershell.exe") return { ok: true, stdout: "CAPABILITY=Enabled\r\nSTATE=Off\r\n" };
       if (cmd === "netsh") return { ok: true, stdout: "Interface name: Wi-Fi\nHosted network supported : No\n" };
       return { ok: false, stderr: "" };
     }
   });
   const winCap = await winCapable.detectCapability();
-  assert.equal(winCap.supported, true);
+  assert.equal(winCap.supported, true, "an offline PC with a Wi-Fi card must still be able to host");
   assert.equal(winCap.adapter, "windows-winrt-tethering");
+  assert.equal(winCap.autoStart, true);
+
+  // 3b. Windows start actually starts the access point and reports success.
+  const winStart = new HotspotManager({
+    platform: "win32",
+    runCommand: async (cmd, args) => {
+      if (cmd === "powershell.exe" && args.includes("-File")) {
+        return { ok: true, stdout: '{"ok":true,"ssid":"AirMesh-Local","detail":"broadcasting","error":null}' };
+      }
+      if (cmd === "powershell.exe") return { ok: true, stdout: "CAPABILITY=Enabled; STATE=Off;" };
+      if (cmd === "netsh") return { ok: true, stdout: "Interface name: Wi-Fi\n" };
+      return { ok: false, stderr: "" };
+    }
+  });
+  const startedWin = await winStart.startHotspot({ ssid: "AirMesh-Local" });
+  assert.equal(startedWin.active, true);
+  assert.equal(startedWin.ssid, "AirMesh-Local");
+  assert.ok(startedWin.passphrase.length >= 16);
+
+  // 3c. A refusal from Windows surfaces as an error, never as silent "active".
+  const winDenied = new HotspotManager({
+    platform: "win32",
+    runCommand: async (cmd, args) => {
+      if (cmd === "powershell.exe" && args.includes("-File")) {
+        return { ok: false, code: 1, stdout: '{"ok":false,"error":"Windows denied the request. Access is denied."}' };
+      }
+      if (cmd === "powershell.exe") return { ok: true, stdout: "CAPABILITY=Enabled" };
+      if (cmd === "netsh") return { ok: true, stdout: "Interface name: Wi-Fi\n" };
+      return { ok: false, stderr: "" };
+    }
+  });
+  await assert.rejects(
+    () => winDenied.startHotspot({ ssid: "AirMesh-Local", passphrase: "correcthorse" }),
+    (err) => err.code === "hotspot_permission_denied" && /denied/i.test(err.message)
+  );
 
   // 4. macOS reports honest unsupported API with Internet Sharing / LAN fallback instructions
   const macMgr = new HotspotManager({ platform: "darwin" });

@@ -17,6 +17,7 @@ class DashboardBackend : public QObject {
 
     Q_PROPERTY(bool serviceReachable READ serviceReachable NOTIFY stateChanged)
     Q_PROPERTY(bool serviceBusy READ serviceBusy NOTIFY stateChanged)
+    Q_PROPERTY(bool hotspotBusy READ hotspotBusy NOTIFY stateChanged)
     Q_PROPERTY(QString osServiceStatus READ osServiceStatus NOTIFY stateChanged)
     Q_PROPERTY(bool initialized READ initialized NOTIFY stateChanged)
     Q_PROPERTY(bool authenticated READ authenticated NOTIFY stateChanged)
@@ -47,6 +48,9 @@ public:
 
     bool serviceReachable() const { return m_serviceReachable; }
     bool serviceBusy() const { return m_serviceBusy; }
+    // True while a hotspot start/stop request is in flight, so the controls cannot be
+    // pressed twice while Windows is still programming the adapter.
+    bool hotspotBusy() const { return m_hotspotBusy; }
     QString osServiceStatus() const { return m_osServiceStatus; }
     bool initialized() const { return m_initialized; }
     bool authenticated() const { return m_authenticated; }
@@ -131,6 +135,7 @@ private:
 
     bool m_serviceReachable = false;
     bool m_serviceBusy = false;
+    bool m_hotspotBusy = false;
     int m_startupAttemptsRemaining = 0;
     QString m_osServiceStatus = QStringLiteral("unknown");
     bool m_initialized = false;

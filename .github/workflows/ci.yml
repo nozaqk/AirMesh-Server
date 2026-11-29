@@ -337,6 +337,33 @@ jobs:
           echo "::error file=desktop/src/main.cpp::self-test failed (exit $code): ${msg:-no report and no output}"
           exit 1
 
+      - name: Render UI screenshots for review
+        shell: bash
+        run: |
+          # The self-test proves screens *load*; this proves they *look* right. Offscreen
+          # platform plus grabWindow writes real PNGs of the shipping QML.
+          set +e
+          exe=$(find desktop/build -maxdepth 2 -name "airmesh-server-desktop" -type f 2>/dev/null | sort | sed -n 1p)
+          [ -z "$exe" ] && exe=$(find desktop/build -maxdepth 2 -name "airmesh-server-desktop.exe" -type f 2>/dev/null | sort | sed -n 1p)
+          if [ -z "$exe" ]; then echo "::warning::binary not found, skipping screenshots"; exit 0; fi
+          mkdir -p ui-shots
+          export QT_QPA_PLATFORM=offscreen
+          # Login gate (preview mode off) and each dashboard screen.
+          "$exe" --screenshot ui-shots/00-login.png > ui-shots/00.log 2>&1
+          for tab in 0 1 2 3 4 5 6 7; do
+            QT_QPA_PLATFORM=offscreen "$exe" --screenshot "ui-shots/$((tab+1))-tab$tab.png" --screenshot-tab $tab > "ui-shots/$((tab+1)).log" 2>&1
+          done
+          ls -la ui-shots || true
+          cat ui-shots/00.log 2>/dev/null | tail -5
+
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-${{ matrix.os }}
+          path: ui-shots/
+          if-no-files-found: warn
+
       - name: Load every QML screen offscreen
         shell: bash
         run: |

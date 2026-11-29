@@ -1,8 +1,33 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const execFileAsync = promisify(execFile);
+
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+// The PowerShell helpers ship beside the packaged server; in a source checkout they live
+// in packaging/windows/. Both are probed so the manager works in dev and after install.
+export const WINDOWS_HELPER_CANDIDATES = [
+  join(MODULE_DIR, "..", "..", "packaging", "windows", "start-hotspot.ps1"),
+  join(MODULE_DIR, "..", "..", "..", "packaging", "windows", "start-hotspot.ps1"),
+  join(MODULE_DIR, "..", "..", "..", "..", "packaging", "windows", "start-hotspot.ps1")
+];
+
+/** Reads the single JSON line the PowerShell helpers print, ignoring any banner noise. */
+function parseHelperJson(stdout) {
+  const text = String(stdout || "").trim();
+  if (!text) return null;
+  const lastLine = text.split(/\r?\n/).filter((l) => l.trim().startsWith("{")).pop();
+  if (!lastLine) return null;
+  try {
+    return JSON.parse(lastLine);
+  } catch {
+    return null;
+  }
+}
 
 async function defaultCommandRunner(command, args, timeoutMs = 8000) {
   try {
@@ -166,13 +191,34 @@ export class HotspotManager {
   }
 
   async _detectWindows() {
-    // Check WinRT Mobile Hotspot tethering capability via PowerShell (non-elevated read check).
+    // Capability must be read from the *adapter* profile, never from
+    // GetInternetConnectionProfile(): that call returns $null on an offline PC, which made
+    // a perfectly capable Wi-Fi card report "Unavailable" and disabled the Start button.
+    // AirMesh's whole point is working with no Internet, so this is the normal case.
     const psScript = [
-      "$ErrorActionPreference='Stop'",
+      "$ErrorActionPreference='SilentlyContinue'",
+      "Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null",
       "[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime] | Out-Null",
       "[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime] | Out-Null",
-      "$p = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()",
-      "if ($null -eq $p) { Write-Output 'NO_PROFILE' } else { Write-Output ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::GetTetheringCapabilityFromConnectionProfile($p)) }"
+      "$best=$null",
+      "foreach ($p in [Windows.Networking.Connectivity.NetworkInformation]::GetConnectionProfiles()) {",
+      "  $a=@($p.NetworkAdapter)",
+      "  foreach ($n in $a) {",
+      "    if ($null -eq $n) { continue }",
+      "    if ($n.IanaInterfaceType -ne 71) { continue }",
+      "    $c=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::GetTetheringCapabilityFromConnectionProfile($p)",
+      "    if ($null -ne $c) { Write-Output ('CAPABILITY=' + $c.ToString()) }",
+      "    $m=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($p)",
+      "    if ($null -ne $m) { Write-Output ('STATE=' + $m.TetheringOperationalState.ToString()) }",
+      "    break",
+      "  }",
+      "  if ($c -ne $null) { break }",
+      "}",
+      // Fall back to the no-argument capability probe available on Windows 10 2004+.
+      "if ($null -eq $c) {",
+      "  $c2=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::GetTetheringCapabilityFromConnectionProfile([Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile())",
+      "  if ($null -ne $c2) { Write-Output ('CAPABILITY=' + $c2.ToString()) }",
+      "}"
     ].join("; ");
 
     const winrt = await this.runCommand("powershell.exe", [
@@ -185,50 +231,62 @@ export class HotspotManager {
     const netsh = await this.runCommand("netsh", ["wlan", "show", "drivers"]);
     const hasWifiDriver = netsh.ok && /Interface name\s*:/i.test(netsh.stdout);
     const hostedSupported = netsh.ok && /Hosted network supported\s*:\s*Yes/i.test(netsh.stdout);
-    const winrtText = (winrt.stdout || "").trim();
+
+    const out = winrt.stdout || "";
+    const capabilityMatch = out.match(/CAPABILITY=([A-Za-z]+)/);
+    const stateMatch = out.match(/STATE=([A-Za-z]+)/);
+    const winrtText = capabilityMatch ? capabilityMatch[1] : "";
+    const operationalState = stateMatch ? stateMatch[1] : "Unknown";
 
     if (!hasWifiDriver) {
       return {
         platform: "win32",
         supported: false,
         adapter: "windows-winrt-tethering",
+        adapterName: null,
         wifiInterfaces: [],
-        requiresElevation: false,
-        reason: "No Windows Wi-Fi adapter driver was detected.",
+        requiresElevation: true,
+        hotspotState: operationalState,
+        reason: "No Wi-Fi adapter was detected on this PC.",
         instructions: [
-          "Use Mode 2 (Existing Wi-Fi Router or Ethernet LAN), or install a Wi-Fi adapter that supports Windows Mobile Hotspot."
+          "Plug in a Wi-Fi adapter, or use Mode 2 (router or Ethernet LAN) to reach this Server."
         ]
       };
     }
 
-    if (winrt.ok && winrtText === "Enabled") {
-      return {
-        platform: "win32",
-        supported: true,
-        adapter: "windows-winrt-tethering",
-        wifiInterfaces: [{ name: "Wi-Fi", state: "available" }],
-        hostedNetworkLegacySupported: hostedSupported,
-        requiresElevation: false,
-        instructions: [
-          "Windows Mobile Hotspot capability is available. Enable WPA2/WPA3 hotspot in the Desktop Dashboard or Windows Settings -> Network & Internet -> Mobile hotspot."
-        ]
-      };
-    }
+    // "Enabled" is the documented ready value; "Allowed" appears on some builds where the
+    // adapter can host but a per-user toggle is politely permissive.
+    const capable = winrtText === "Enabled" || winrtText === "Allowed";
+    const blockedByPolicy = winrtText === "DisabledByPolicy";
 
     return {
       platform: "win32",
-      supported: hostedSupported,
-      adapter: hostedSupported ? "windows-netsh-hosted" : "windows-winrt-tethering",
-      wifiInterfaces: [{ name: "Wi-Fi", state: "detected" }],
+      // A Wi-Fi driver that advertises hosted-network support can host even when the WinRT
+      // probe is inconclusive, so either signal is enough. The start path reports the real
+      // outcome; refusing to try is worse than a clear error message.
+      supported: capable || (!winrt.ok && hostedSupported),
+      adapter: "windows-winrt-tethering",
+      adapterName: "Wi-Fi",
+      wifiInterfaces: [{ name: "Wi-Fi", state: "available" }],
       winrtCapability: winrtText || "Unavailable",
       hostedNetworkLegacySupported: hostedSupported,
-      requiresElevation: hostedSupported,
-      reason: hostedSupported
-        ? "WinRT Mobile Hotspot requires an active connection profile; legacy hosted-network mode requires Administrator elevation."
-        : `Windows Mobile Hotspot capability reported "${winrtText || "Unavailable"}" and adapter does not support standalone hosted networks.`,
+      requiresElevation: true,
+      hotspotState: operationalState,
+      active: operationalState === "On",
+      // AirMesh starts the hotspot itself through WinRT; the operator never has to enable
+      // Windows Mobile Hotspot or turn on the PC hotspot first.
+      autoStart: true,
+      permissionNote: capable
+        ? "Windows will ask once for elevation the first time AirMesh starts the hotspot."
+        : undefined,
+      reason: blockedByPolicy
+        ? "Mobile hotspot is disabled by group policy on this PC."
+        : capable
+          ? undefined
+          : "The Wi-Fi adapter did not report Mobile Hotspot capability.",
       instructions: [
-        "If offline with no active upstream connection, Windows Mobile Hotspot may require enabling Wi-Fi Direct or using a local router (Mode 2).",
-        "Always configure a private firewall rule for TCP port 8787 instead of a public profile rule."
+        "Press Start hotspot: AirMesh turns the Wi-Fi access point on through Windows tethering. No Windows Settings step is needed.",
+        "If a UAC prompt appears, approve it once so AirMesh can configure the adapter."
       ]
     };
   }
@@ -330,14 +388,83 @@ export class HotspotManager {
     }
 
     if (this.platform === "win32") {
-      const err = new Error(
-        "Use Windows Settings -> Network & Internet -> Mobile hotspot or run the AirMesh Windows Helper with tethering permissions to activate the hotspot cleanly."
-      );
-      err.code = "hotspot_windows_manual_step";
-      throw err;
+      const started = await this._startWindows(ssid.trim(), finalPassphrase);
+      return {
+        ...started,
+        // Returned once to the local Desktop Dashboard administrator so they can display/QR it.
+        passphrase: finalPassphrase
+      };
     }
 
     throw new Error("Hotspot activation is not available on this platform.");
+  }
+
+  /**
+   * Turns the Windows Wi-Fi access point on through the WinRT tethering API, driven by a
+   * PowerShell helper. This is the same subsystem Windows Settings -> Mobile hotspot uses;
+   * doing it here is what lets AirMesh run like a Wi-Fi sharing app with no manual step.
+   */
+  async _startWindows(ssid, passphrase) {
+    const helper = WINDOWS_HELPER_CANDIDATES.find((candidate) => existsSync(candidate));
+    if (!helper) {
+      const err = new Error(
+        "The AirMesh hotspot helper (start-hotspot.ps1) is missing from this installation. Reinstall AirMesh Server."
+      );
+      err.code = "hotspot_helper_missing";
+      throw err;
+    }
+
+    const args = [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      helper,
+      "-Ssid",
+      ssid,
+      "-Json"
+    ];
+    if (passphrase) args.push("-Passphrase", passphrase);
+
+    // Starting a hosted network can take a few seconds while Windows programs the adapter.
+    const res = await this.runCommand("powershell.exe", args, 45000);
+    const payload = parseHelperJson(res.stdout);
+
+    if (!res.ok || !payload || payload.ok !== true) {
+      const raw = (payload && payload.error) || res.stderr || res.stdout || "";
+      const denied = /access is denied|0x80070005|elevation|administrator/i.test(raw);
+      const err = new Error(
+        denied
+          ? "Windows denied the hotspot request. Approve the administrator prompt, then press Start hotspot again."
+          : `Windows could not start the hotspot: ${String(raw).trim() || "unknown error"}`
+      );
+      err.code = denied ? "hotspot_permission_denied" : "hotspot_start_failed";
+      throw err;
+    }
+
+    this.state = {
+      active: true,
+      ssid,
+      interfaceName: "Wi-Fi",
+      security: "WPA2/WPA3-PSK",
+      startedAt: new Date().toISOString(),
+      connectionName: "airmesh-hotspot"
+    };
+
+    if (this.auditService) {
+      this.auditService.record({
+        actorType: "admin",
+        actorId: "admin",
+        action: "network.hotspot.start",
+        targetType: "interface",
+        targetId: "Wi-Fi",
+        outcome: "success",
+        details: { ssid: this.state.ssid, security: this.state.security }
+      });
+    }
+
+    return this.state;
   }
 
   async stopHotspot({ actorId = "admin" } = {}) {
@@ -347,6 +474,25 @@ export class HotspotManager {
 
     if (this.platform === "linux" && this.state.connectionName) {
       await this.runCommand("nmcli", ["connection", "down", this.state.connectionName]);
+    }
+
+    if (this.platform === "win32") {
+      // Best effort: the AP may already be off (reboot, or the operator used Windows
+      // Settings), and that is not an error the caller needs to see.
+      const stopHelper = WINDOWS_HELPER_CANDIDATES
+        .map((c) => c.replace("start-hotspot.ps1", "stop-hotspot.ps1"))
+        .find((candidate) => existsSync(candidate));
+      if (stopHelper) {
+        await this.runCommand("powershell.exe", [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          stopHelper,
+          "-Json"
+        ], 30000);
+      }
     }
 
     const prevIf = this.state.interfaceName;

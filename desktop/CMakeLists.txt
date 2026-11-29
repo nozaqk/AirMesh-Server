@@ -63,6 +63,7 @@ qt_add_qml_module(airmesh-server-desktop
         qml/theme.js
         qml/FirstRunSetupDialog.qml
         qml/components/AppButton.qml
+        qml/components/BrandMark.qml
         qml/components/Icon.qml
         qml/components/LabeledField.qml
         qml/components/NavRail.qml
@@ -84,6 +85,7 @@ qt_add_resources(airmesh-server-desktop "desktop_icons"
     BASE "resources"
     FILES
         resources/app-icon.png
+        resources/airmesh-mark.png
 )
 
 set_target_properties(airmesh-server-desktop PROPERTIES

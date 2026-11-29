@@ -15,6 +15,13 @@ ApplicationWindow {
     color: theme.bg
 
     property int currentTab: 0
+    // Set only by the --screenshot review mode; -1 means "no override".
+    property int previewTabIndex: typeof previewTab !== "undefined" ? previewTab : -1
+    property bool previewMode: typeof previewMode !== "undefined" ? previewMode : false
+
+    Component.onCompleted: {
+        if (previewTabIndex >= 0) currentTab = previewTabIndex
+    }
     // Rail auto-hides on narrow windows; the pin keeps it docked.
     property bool railPinned: false
     property bool railOpen: false
@@ -41,7 +48,9 @@ ApplicationWindow {
     // First-run setup / admin login / offline diagnostics gate
     FirstRunSetupDialog {
         anchors.fill: parent
-        visible: !backend.authenticated
+        // Screenshot review of the dashboard itself must not need real credentials; the
+        // login gate is captured by pointing the screenshot at tab 0 with auth off.
+        visible: !backend.authenticated && !win.previewMode
     }
 
     Dialog {
