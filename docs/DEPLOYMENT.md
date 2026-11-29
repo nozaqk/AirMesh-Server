@@ -102,7 +102,19 @@ Two causes, both fixed in **1.3.2**:
 1. **Permissions were stripped from a file the service still held open.** During an upgrade the data-directory hardening removed inherited permissions and then failed to add the replacement grant on the service's own log file, leaving it accessible to nobody — including the service account. The service wrapper aborted (`WIN32_EXIT_CODE 1064`) and every log needed to diagnose it became access-denied.
 2. **The failure was invisible.** PowerShell ran hidden and its output was discarded, so the reported error pointed at a log file that was never written.
 
-Upgrade to **1.3.2** or later.
+Upgrade to **1.3.3** or later. 1.3.2 fixed the ordering but could not repair a machine that 1.3.1 had already damaged: files with a DACL that grants nobody access cannot be repaired by granting, because opening the file to change its permissions is itself denied. 1.3.3 takes ownership first (`/setowner`), then resets and rewrites the DACL, which works even on a zero-access file.
+
+If setup still fails, this sequence — run from an **administrator** Command Prompt — is exactly what the installer does:
+
+```bat
+sc stop AirMeshServer
+sc delete AirMeshServer
+takeown /F "%ProgramData%\AirMeshServer" /R /D Y
+icacls "%ProgramData%\AirMeshServer" /reset /T /C /Q
+icacls "%ProgramData%\AirMeshServer" /grant "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" /T /C /Q
+```
+
+Only permissions change; the database and configuration in that folder are preserved.
 
 If an install of 1.3.0 or 1.3.1 has left a half-registered service behind, 1.3.2's dashboard **Start Service** button repairs it. If Windows reports the service as *marked for deletion*, restart the computer and run setup again.
 
