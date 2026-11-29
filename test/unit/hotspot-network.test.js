@@ -224,7 +224,10 @@ test("UpdateService compares semver and validates artifact SHA-256 digests", () 
 test("Windows hotspot helpers ship with the app and are resolved from the install root", async () => {
   const { existsSync, readFileSync } = await import("node:fs");
   const { dirname, join } = await import("node:path");
-  const repo = join(dirname(new URL(import.meta.url).pathname), "..", "..");
+  const { fileURLToPath } = await import("node:url");
+  // fileURLToPath, not URL.pathname: on Windows the latter yields "/D:/..." which is not
+  // a usable path - the same trap that broke the theme header generator.
+  const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
   for (const helper of ["start-hotspot.ps1", "stop-hotspot.ps1"]) {
     const path = join(repo, "packaging", "windows", helper);
