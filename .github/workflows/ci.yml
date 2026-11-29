@@ -309,23 +309,21 @@ jobs:
         run: |
           # The smoke test loads QML from the source tree; this loads from the same resource
           # bundle the shipped app uses, which is where the launch failure originated.
-          # No `find | head` here: under `bash -e -o pipefail` on Windows, head exits
-          # before find finishes, find takes SIGPIPE and the step dies at 141 before any
-          # diagnostic is printed - which is exactly how the earlier failure showed up.
-          exe=$(find desktop/build \( -name "airmesh-server-desktop.exe" -o -name "airmesh-server-desktop" \) -type f 2>/dev/null | grep -vi "smoke" | sort | sed -n 1p)
+          # GitHub runs this with `bash -e -o pipefail`. A command substitution whose
+          # pipeline exits non-zero kills the step on the spot - before any diagnostic can
+          # be printed - which is how this step kept reporting a bare "exit code 1".
+          # Every probe below is therefore guarded with `|| true`.
+          set +e
+          find desktop/build -maxdepth 3 -type f -name "airmesh-server-desktop*" 2>/dev/null | sed -n 1,20p
+          exe=$(find desktop/build \( -name "airmesh-server-desktop.exe" -o -name "airmesh-server-desktop" \) -type f 2>/dev/null | sort | sed -n 1p)
+          status=$?
           if [ -z "$exe" ]; then
-            echo "::error::airmesh-server-desktop was not built"
-            find desktop/build -name "airmesh-server-desktop*" | sed -n 1,10p
+            echo "::error::airmesh-server-desktop was not built (find exited $status)"
             exit 1
           fi
-          log="desktop/build/selftest.log"
+          log="selftest.log"
           echo "running $exe --self-test"
-          set +e
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            QT_QPA_PLATFORM=offscreen "$exe" --self-test > "$log" 2>&1
-          else
-            QT_QPA_PLATFORM=offscreen "$exe" --self-test > "$log" 2>&1
-          fi
+          QT_QPA_PLATFORM=offscreen "$exe" --self-test > "$log" 2>&1
           status=$?
           set -e
           cat "$log"
@@ -338,6 +336,7 @@ jobs:
       - name: Load every QML screen offscreen
         shell: bash
         run: |
+          set +e
           exe=$(find desktop/build \( -name "airmesh-qml-smoke*.exe" -o -name "airmesh-qml-smoke" \) -type f 2>/dev/null | sort | sed -n 1p)
           if [ -z "$exe" ]; then
             echo "::error::airmesh-qml-smoke was not built"
