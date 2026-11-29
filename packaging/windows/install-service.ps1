@@ -58,6 +58,23 @@ function Test-Elevated {
     }
 }
 
+function Invoke-Icacls {
+    # icacls writes its errors to stderr; under $ErrorActionPreference = "Stop" PowerShell
+    # 5.1 would turn those into terminating errors. Permission fixes must be judged by the
+    # exit code alone.
+    param([Parameter(Mandatory = $true)][string[]]$Arguments)
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "SilentlyContinue"
+        $null = & icacls.exe @Arguments *>&1
+        return $LASTEXITCODE
+    } catch {
+        return 1
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 function Test-ServiceRecordPresent {
     # sc.exe query exits nonzero when the service is fully gone. Its stderr is expected
     # output here, so it must not be promoted to a terminating error.
@@ -190,19 +207,30 @@ function Ensure-DataAndConfig {
     }
 
     # Restrict the database, media, backups, logs, and token secret to SYSTEM and local administrators.
-    & icacls.exe $DataDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" /T /C | Out-Null
-    if ($LASTEXITCODE -ne 0) {
+    #
+    # ORDER MATTERS. This runs during an upgrade while the previous service may still be
+    # running and holding its log files open. "icacls /inheritance:r ... /T /C" applied in
+    # one pass strips the inherited ACEs from a locked file and then fails to add the
+    # explicit grant (/C only continues past the error), which leaves that file readable by
+    # nobody - including LocalSystem. WinSW then cannot write its own wrapper log, aborts
+    # with WIN32_EXIT_CODE 1064, and every log needed to diagnose it is access-denied.
+    #
+    # Grant first (so the ACEs exist even if a later step fails), then remove inheritance.
+    if ((Invoke-Icacls -Arguments @($DataDir, "/grant:r", "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)", "/T", "/C")) -ne 0) {
         throw "Could not secure the AirMesh Server data directory ACL."
+    }
+    if ((Invoke-Icacls -Arguments @($DataDir, "/inheritance:r", "/C")) -ne 0) {
+        # Files held open by a stopping service keep their inherited access, which is
+        # harmless: the explicit SYSTEM/Administrators grant above already applies.
+        Write-Diag "Some data files kept inherited permissions (in use during upgrade); their SYSTEM/Administrators access is explicit."
     }
 
     # The Server service runs as LocalSystem and must read the protected environment file.
     # Grant it explicitly on the file itself so inherited or newly created ACL state cannot block it.
-    & icacls.exe $EnvFile /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" | Write-Host
-    if ($LASTEXITCODE -ne 0) {
+    if ((Invoke-Icacls -Arguments @($EnvFile, "/inheritance:r", "/grant:r", "*S-1-5-18:(F)", "*S-1-5-32-544:(F)")) -ne 0) {
         throw "Could not grant the AirMesh Server service access to its environment file."
     }
-    Write-Host "Protected environment file ACL:"
-    & icacls.exe $EnvFile | Write-Host
+    Write-Diag "Protected environment file ACL applied to $EnvFile."
 }
 
 function Wait-ServiceAndIpcReady {
@@ -265,6 +293,23 @@ function Write-ServiceFailureDiagnostics {
     Write-LogTail (Join-Path $DataDir "service-logs\AirMeshServer.err.log") 60
     Write-LogTail (Join-Path $DataDir "service-logs\AirMeshServer.out.log") 60
     Write-LogTail (Join-Path $DataDir "logs\airmesh-server.log") 60
+
+    # When the log files themselves are unreadable, the Windows event log is the only
+    # remaining source: WinSW records service start failures there.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
+    try {
+        Get-WinEvent -FilterHashtable @{
+            LogName      = "System"
+            ProviderName = "Service Control Manager"
+            StartTime    = (Get-Date).AddMinutes(-10)
+        } -MaxEvents 20 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Diag ("event: " + ($_.Message -replace "`r|`n", " ")) }
+    } catch {
+        Write-Diag "Windows event log unavailable: $($_.Exception.Message)"
+    } finally {
+        $ErrorActionPreference = $previous
+    }
 }
 
 function Remove-ExistingService {
