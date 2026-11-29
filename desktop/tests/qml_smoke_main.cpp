@@ -13,32 +13,56 @@
 class StubBackend : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool authenticated READ authenticated CONSTANT)
-    Q_PROPERTY(bool serviceReachable CONSTANT true)
-    Q_PROPERTY(bool startWithWindowsSupported CONSTANT true)
-    Q_PROPERTY(bool startWithWindows CONSTANT false)
-    Q_PROPERTY(bool passwordChangeRequired CONSTANT false)
-    Q_PROPERTY(bool initialized CONSTANT true)
-    Q_PROPERTY(bool serviceBusy CONSTANT false)
-    Q_PROPERTY(QString adminUsername CONSTANT "AirMesh.Bit")
-    Q_PROPERTY(QString osServiceStatus CONSTANT "running")
-    Q_PROPERTY(QString ipcPath CONSTANT QStringLiteral("\\\\.\\pipe\\airmesh-server-admin"))
-    Q_PROPERTY(QString lastError CONSTANT QString())
-    Q_PROPERTY(QString lastNotice CONSTANT QString())
-    Q_PROPERTY(QStringList offlineDiskLogs CONSTANT QStringList())
-    Q_PROPERTY(QVariantMap overview CONSTANT QVariantMap())
-    Q_PROPERTY(QVariantMap serverConfig CONSTANT QVariantMap())
-    Q_PROPERTY(QVariantMap updateStatus CONSTANT QVariantMap())
-    Q_PROPERTY(QVariantMap databaseStatus CONSTANT QVariantMap())
-    Q_PROPERTY(QVariantMap networkInfo CONSTANT QVariantMap())
-    Q_PROPERTY(QVariantMap securityInfo CONSTANT QVariantMap())
-    Q_PROPERTY(QVariantList nodes CONSTANT QVariantList())
-    Q_PROPERTY(QVariantList devices CONSTANT QVariantList())
-    Q_PROPERTY(QVariantList sessions CONSTANT QVariantList())
-    Q_PROPERTY(QVariantList logs CONSTANT QVariantList())
-    Q_PROPERTY(QVariantList auditEvents CONSTANT QVariantList())
-    Q_PROPERTY(QVariantList backups CONSTANT QVariantList())
+    Q_PROPERTY(bool serviceReachable READ serviceReachable CONSTANT)
+    Q_PROPERTY(bool startWithWindowsSupported READ startWithWindowsSupported CONSTANT)
+    Q_PROPERTY(bool startWithWindows READ startWithWindows CONSTANT)
+    Q_PROPERTY(bool passwordChangeRequired READ passwordChangeRequired CONSTANT)
+    Q_PROPERTY(bool initialized READ initialized CONSTANT)
+    Q_PROPERTY(bool serviceBusy READ serviceBusy CONSTANT)
+    Q_PROPERTY(QString adminUsername READ adminUsername CONSTANT)
+    Q_PROPERTY(QString osServiceStatus READ osServiceStatus CONSTANT)
+    Q_PROPERTY(QString ipcPath READ ipcPath CONSTANT)
+    Q_PROPERTY(QString lastError READ lastError CONSTANT)
+    Q_PROPERTY(QString lastNotice READ lastNotice CONSTANT)
+    Q_PROPERTY(QStringList offlineDiskLogs READ offlineDiskLogs CONSTANT)
+    Q_PROPERTY(QVariantMap overview READ overview CONSTANT)
+    Q_PROPERTY(QVariantMap serverConfig READ serverConfig CONSTANT)
+    Q_PROPERTY(QVariantMap updateStatus READ updateStatus CONSTANT)
+    Q_PROPERTY(QVariantMap databaseStatus READ databaseStatus CONSTANT)
+    Q_PROPERTY(QVariantMap networkInfo READ networkInfo CONSTANT)
+    Q_PROPERTY(QVariantMap securityInfo READ securityInfo CONSTANT)
+    Q_PROPERTY(QVariantList nodes READ nodes CONSTANT)
+    Q_PROPERTY(QVariantList devices READ devices CONSTANT)
+    Q_PROPERTY(QVariantList sessions READ sessions CONSTANT)
+    Q_PROPERTY(QVariantList logs READ logs CONSTANT)
+    Q_PROPERTY(QVariantList auditEvents READ auditEvents CONSTANT)
+    Q_PROPERTY(QVariantList backups READ backups CONSTANT)
 public:
     bool authenticated() const { return false; }
+    bool serviceReachable() const { return true; }
+    bool startWithWindowsSupported() const { return true; }
+    bool startWithWindows() const { return false; }
+    bool passwordChangeRequired() const { return false; }
+    bool initialized() const { return true; }
+    bool serviceBusy() const { return false; }
+    QString adminUsername() const { return QStringLiteral("AirMesh.Bit"); }
+    QString osServiceStatus() const { return QStringLiteral("running"); }
+    QString ipcPath() const { return QStringLiteral("\\\\.\\pipe\\airmesh-server-admin"); }
+    QString lastError() const { return QString(); }
+    QString lastNotice() const { return QString(); }
+    QStringList offlineDiskLogs() const { return QStringList(); }
+    QVariantMap overview() const { return QVariantMap(); }
+    QVariantMap serverConfig() const { return QVariantMap(); }
+    QVariantMap updateStatus() const { return QVariantMap(); }
+    QVariantMap databaseStatus() const { return QVariantMap(); }
+    QVariantMap networkInfo() const { return QVariantMap(); }
+    QVariantMap securityInfo() const { return QVariantMap(); }
+    QVariantList nodes() const { return QVariantList(); }
+    QVariantList devices() const { return QVariantList(); }
+    QVariantList sessions() const { return QVariantList(); }
+    QVariantList logs() const { return QVariantList(); }
+    QVariantList auditEvents() const { return QVariantList(); }
+    QVariantList backups() const { return QVariantList(); }
     Q_INVOKABLE void refreshAll() {}
     Q_INVOKABLE void dismissMessages() {}
     Q_INVOKABLE void checkServerStatus() {}
