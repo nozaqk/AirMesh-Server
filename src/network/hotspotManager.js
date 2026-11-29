@@ -11,9 +11,14 @@ const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 // The PowerShell helpers ship beside the packaged server; in a source checkout they live
 // in packaging/windows/. Both are probed so the manager works in dev and after install.
 export const WINDOWS_HELPER_CANDIDATES = [
-  join(MODULE_DIR, "..", "..", "packaging", "windows", "start-hotspot.ps1"),
+  // Installed layout: <app>\server\src\network\hotspotManager.js -> <app>\packaging\windows
   join(MODULE_DIR, "..", "..", "..", "packaging", "windows", "start-hotspot.ps1"),
-  join(MODULE_DIR, "..", "..", "..", "..", "packaging", "windows", "start-hotspot.ps1")
+  // Source checkout: <repo>\src\network -> <repo>\packaging\windows
+  join(MODULE_DIR, "..", "..", "packaging", "windows", "start-hotspot.ps1"),
+  // Server-only npm install with the packaging folder copied in beside src/
+  join(MODULE_DIR, "..", "..", "..", "..", "packaging", "windows", "start-hotspot.ps1"),
+  // Last resort: beside the server entry point.
+  join(MODULE_DIR, "..", "..", "..", "start-hotspot.ps1")
 ];
 
 /** Reads the single JSON line the PowerShell helpers print, ignoring any banner noise. */

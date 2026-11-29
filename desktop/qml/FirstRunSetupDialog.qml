@@ -59,10 +59,10 @@ Rectangle {
                 Item {
                     id: markStage
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(parent.height * 0.3, 168)
-                    Layout.bottomMargin: 14
+                    Layout.preferredHeight: Math.min(parent.height * 0.3, 180)
+                    Layout.bottomMargin: 18
 
-                    readonly property real mark: Math.min(width, height) * 0.82
+                    readonly property real mark: Math.min(width, height) * 0.92
 
                     Image {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -76,16 +76,8 @@ Rectangle {
                         smooth: true
                         mipmap: true
                     }
-                    // Soft mint echo behind the mark.
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: markStage.mark * 1.12
-                        height: markStage.mark * 1.12
-                        radius: width / 2
-                        color: theme.brand
-                        opacity: 0.05
-                        z: -1
-                    }
+                    // The asset carries its own glow; an extra ring here showed its
+                    // bounding square against the panel, so nothing is drawn behind it.
                 }
 
                 ColumnLayout {
@@ -144,6 +136,7 @@ Rectangle {
                 }
 
                 Text {
+                    Layout.topMargin: 22
                     text: "AirMesh Server · Local administrator console"
                     color: theme.textMuted
                     font.pixelSize: 10
@@ -176,9 +169,9 @@ Rectangle {
                     // it on every window size, so the form never looks stranded.
                     BrandMark {
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 26
-                        markSize: 44
-                        titleSize: 21
+                        Layout.bottomMargin: 22
+                        markSize: 52
+                        titleSize: 23
                         showSubtitle: false
                     }
 
@@ -193,8 +186,10 @@ Rectangle {
                     }
 
                     Text {
-                        Layout.topMargin: 7
-                        Layout.bottomMargin: 22
+                        Layout.topMargin: 6
+                        Layout.bottomMargin: 20
+                        Layout.preferredWidth: 340
+                        Layout.alignment: Qt.AlignHCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: !backend.serviceReachable
                               ? "The background service is not reachable over local IPC. Start it below, or inspect the offline logs."
@@ -304,7 +299,9 @@ Rectangle {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 170
+                                    // Compact: the offline panel is an escape hatch, and a
+                                    // tall log box pushed the whole block off centre.
+                                    Layout.preferredHeight: 116
                                     radius: theme.radiusSm
                                     color: theme.bg
                                     border.width: 1
@@ -493,7 +490,7 @@ Rectangle {
                         }
                     }
 
-                    Item { Layout.preferredHeight: 18 }
+                    Item { Layout.preferredHeight: 14 }
 
                     Text {
                         Layout.fillWidth: true

@@ -220,3 +220,34 @@ test("UpdateService compares semver and validates artifact SHA-256 digests", () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Windows hotspot helpers ship with the app and are resolved from the install root", async () => {
+  const { existsSync, readFileSync } = await import("node:fs");
+  const { dirname, join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  // fileURLToPath, not URL.pathname: on Windows the latter yields "/D:/..." which is not
+  // a usable path - the same trap that broke the theme header generator.
+  const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+  for (const helper of ["start-hotspot.ps1", "stop-hotspot.ps1"]) {
+    const path = join(repo, "packaging", "windows", helper);
+    assert.ok(existsSync(path), `${helper} must exist`);
+    const body = readFileSync(path, "utf8");
+    // These are the two calls that actually turn the access point on/off.
+    if (helper.startsWith("start")) {
+      assert.match(body, /ConfigureAccessPointAsync/, "must configure SSID/passphrase");
+      assert.match(body, /StartTetheringAsync/, "must start the access point");
+      assert.match(body, /GetConnectionProfiles/, "must not rely on an Internet profile");
+      assert.doesNotMatch(body, /GetInternetConnectionProfile\(\)\s*$/m,
+        "offline PCs have no Internet profile");
+    } else {
+      assert.match(body, /StopTetheringAsync/);
+    }
+  }
+
+  // The release pipeline must copy them into the Windows payload, or the shipped app can
+  // detect a capable adapter but never broadcast.
+  const release = readFileSync(join(repo, ".github", "workflows", "release.yml"), "utf8");
+  assert.match(release, /start-hotspot\.ps1/);
+  assert.match(release, /stop-hotspot\.ps1/);
+});

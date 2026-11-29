@@ -187,6 +187,129 @@ void DashboardBackend::dismissMessages() {
     setNotice(QString());
 }
 
+void DashboardBackend::loadDemoState(bool withLogin) {
+    m_authenticated = !withLogin;
+    // A real launch may already have logged a failed IPC probe; leaving it would render a
+    // red "service not running" banner next to a green "Online" badge.
+    setError(QString());
+    setNotice(QString());
+    m_initialized = true;
+    m_serviceReachable = true;
+    m_osServiceStatus = QStringLiteral("Running (automatic)");
+    m_adminUsername = QStringLiteral("AirMesh.Bit");
+
+    // Shape mirrors MetricsService::snapshot() exactly; the views read nested maps.
+    m_overview = QVariantMap{
+        {QStringLiteral("server"), QVariantMap{
+            {QStringLiteral("serverId"), QStringLiteral("srv_cf89202a148a41a392aabff35ec88120")},
+            {QStringLiteral("deploymentMode"), QStringLiteral("self-hosted")},
+            {QStringLiteral("networkMode"), QStringLiteral("lan")},
+            {QStringLiteral("tlsWarning"), QStringLiteral("TLS is disabled (HTTP/WS). Suitable only for trusted private LANs.")}}},
+        {QStringLiteral("metrics"), QVariantMap{
+            {QStringLiteral("uptimeSeconds"), 3725},
+            {QStringLiteral("nodes"), QVariantMap{
+                {QStringLiteral("total"), 3},
+                {QStringLiteral("activeAccounts"), 3},
+                {QStringLiteral("suspended"), 0},
+                {QStringLiteral("disabled"), 0},
+                {QStringLiteral("onlineWebsocket"), 2},
+                {QStringLiteral("withActiveSessions"), 2},
+                {QStringLiteral("offlineWebsocket"), 1}}},
+            {QStringLiteral("devices"), QVariantMap{
+                {QStringLiteral("total"), 4},
+                {QStringLiteral("active"), 4},
+                {QStringLiteral("revoked"), 0}}},
+            {QStringLiteral("sessions"), QVariantMap{
+                {QStringLiteral("total"), 2},
+                {QStringLiteral("active"), 2},
+                {QStringLiteral("expired"), 0},
+                {QStringLiteral("revoked"), 0}}},
+            {QStringLiteral("process"), QVariantMap{
+                {QStringLiteral("pid"), 12544},
+                {QStringLiteral("cpuPercent"), 1.88},
+                {QStringLiteral("rssBytes"), 60.3 * 1024 * 1024},
+                {QStringLiteral("heapUsedBytes"), 24.0 * 1024 * 1024}}},
+            {QStringLiteral("host"), QVariantMap{
+                {QStringLiteral("hostname"), QStringLiteral("airmesh-desktop")},
+                {QStringLiteral("cpus"), 8},
+                {QStringLiteral("totalMemoryBytes"), 8.0 * 1024 * 1024 * 1024},
+                {QStringLiteral("freeMemoryBytes"), 1.3 * 1024 * 1024 * 1024}}},
+            {QStringLiteral("storage"), QVariantMap{
+                {QStringLiteral("databaseBytes"), 1.2 * 1024 * 1024},
+                {QStringLiteral("mediaBytes"), 0},
+                {QStringLiteral("backupBytes"), 982.2 * 1024},
+                {QStringLiteral("logBytes"), 4096},
+                {QStringLiteral("totalManagedBytes"), 2.2 * 1024 * 1024}}},
+            {QStringLiteral("traffic"), QVariantMap{
+                {QStringLiteral("appRxBytes"), 18.4 * 1024 * 1024},
+                {QStringLiteral("appTxBytes"), 4.3 * 1024 * 1024},
+                {QStringLiteral("appRxBytesPerSec"), 0},
+                {QStringLiteral("appTxBytesPerSec"), 0},
+                {QStringLiteral("totalHttpRequests"), 214}}}
+        }}
+    };
+
+    m_networkInfo = QVariantMap{
+        {QStringLiteral("hotspot"), QVariantMap{
+            {QStringLiteral("status"), QVariantMap{
+                {QStringLiteral("active"), false},
+                {QStringLiteral("ssid"), QStringLiteral("AirMesh-Local")}}},
+            {QStringLiteral("capability"), QVariantMap{
+                {QStringLiteral("supported"), true},
+                {QStringLiteral("adapter"), QStringLiteral("windows-winrt-tethering")},
+                {QStringLiteral("winrtCapability"), QStringLiteral("Enabled")},
+                {QStringLiteral("hotspotState"), QStringLiteral("Off")},
+                {QStringLiteral("autoStart"), true},
+                {QStringLiteral("requiresElevation"), true},
+                {QStringLiteral("permissionNote"),
+                 QStringLiteral("Windows will ask once for elevation the first time AirMesh starts the hotspot.")}}}
+        }},
+        {QStringLiteral("interfaces"), QVariantMap{
+            {QStringLiteral("recommendedLanUrls"), QVariantList{
+                QVariantMap{{QStringLiteral("interface"), QStringLiteral("Ethernet")},
+                            {QStringLiteral("url"), QStringLiteral("http://10.11.10.29:8787")},
+                            {QStringLiteral("interfaceKind"), QStringLiteral("LAN")}},
+                QVariantMap{{QStringLiteral("interface"), QStringLiteral("Wi-Fi hotspot")},
+                            {QStringLiteral("url"), QStringLiteral("http://192.168.137.1:8787")},
+                            {QStringLiteral("interfaceKind"), QStringLiteral("HOTSPOT")}},
+                QVariantMap{{QStringLiteral("interface"), QStringLiteral("Local Area Connection* 8")},
+                            {QStringLiteral("url"), QStringLiteral("http://192.168.191.1:8787")},
+                            {QStringLiteral("interfaceKind"), QStringLiteral("LAN")}}}},
+            {QStringLiteral("publicExposureWarning"), QVariant()}}}
+    };
+
+    m_securityInfo = QVariantMap{
+        {QStringLiteral("tlsEnabled"), false},
+        {QStringLiteral("sessionsActive"), 2}};
+    // Matches the adminIpcServer "database.status" reply: stats / migrations / integrity.
+    m_databaseStatus = QVariantMap{
+        {QStringLiteral("databasePath"), QStringLiteral("C:/ProgramData/AirMesh/data/airmesh.db")},
+        {QStringLiteral("stats"), QVariantMap{
+            {QStringLiteral("fileSizeBytes"), 1.2 * 1024 * 1024},
+            {QStringLiteral("walSizeBytes"), 65536},
+            {QStringLiteral("totalDiskBytes"), 1.3 * 1024 * 1024},
+            {QStringLiteral("journalMode"), QStringLiteral("wal")},
+            {QStringLiteral("sqliteVersion"), QStringLiteral("3.45.1")}}},
+        {QStringLiteral("migrations"), QVariantMap{
+            {QStringLiteral("currentVersion"), 7},
+            {QStringLiteral("latestVersion"), 7},
+            {QStringLiteral("pending"), 0}}},
+        {QStringLiteral("integrity"), QVariantMap{
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("checkedAt"), QStringLiteral("2026-11-29T20:41:00Z")}}},
+        {QStringLiteral("backups"), 1}};
+    m_serverConfig = QVariantMap{
+        {QStringLiteral("port"), 8787},
+        {QStringLiteral("host"), QStringLiteral("0.0.0.0")},
+        {QStringLiteral("mode"), QStringLiteral("lan")}};
+    m_updateStatus = QVariantMap{
+        {QStringLiteral("currentVersion"), QStringLiteral("1.3.6")},
+        {QStringLiteral("latestVersion"), QStringLiteral("1.3.6")},
+        {QStringLiteral("updateAvailable"), false}};
+    emit stateChanged();
+    emit dataChanged();
+}
+
 void DashboardBackend::refreshAll() {
     if (!m_authenticated) {
         checkServerStatus();

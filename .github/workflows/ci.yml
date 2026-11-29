@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   server-tests:
@@ -353,6 +353,8 @@ jobs:
           for tab in 0 1 2 3 4 5 6 7; do
             QT_QPA_PLATFORM=offscreen "$exe" --screenshot "ui-shots/$((tab+1))-tab$tab.png" --screenshot-tab $tab > "ui-shots/$((tab+1)).log" 2>&1
           done
+          # The rail is off-canvas by default, so it needs its own capture.
+          QT_QPA_PLATFORM=offscreen "$exe" --screenshot ui-shots/9-rail.png --screenshot-tab 0 --screenshot-rail > ui-shots/9.log 2>&1
           ls -la ui-shots || true
           cat ui-shots/00.log 2>/dev/null | tail -5
 
@@ -363,6 +365,25 @@ jobs:
           name: ui-screenshots-${{ matrix.os }}
           path: ui-shots/
           if-no-files-found: warn
+
+      - name: Publish UI screenshots for review (ubuntu only)
+        if: always() && matrix.os == 'ubuntu-latest'
+        shell: bash
+        continue-on-error: true
+        run: |
+          # Screenshots are the only way a reviewer can see the rendered UI. Push them to a
+          # scratch branch that is force-reset every run, keeping main history clean.
+          git config user.name "AirMesh CI"
+          git config user.email "ci@airmesh.local"
+          git checkout --orphan ui-preview-tmp 2>/dev/null || git checkout -B ui-preview-tmp
+          git rm -r --cached . >/dev/null 2>&1 || true
+          mkdir -p ui-preview && cp ui-shots/*.png ui-preview/ 2>/dev/null || true
+          cat > ui-preview/README.txt <<'TXT'
+          Rendered by the Native Qt job on every push. Overwritten each run.
+          TXT
+          git add -f ui-preview
+          git commit -m "ui: rendered screenshots for ${GITHUB_SHA::7}" || exit 0
+          git push -f origin HEAD:ui-preview
 
       - name: Load every QML screen offscreen
         shell: bash

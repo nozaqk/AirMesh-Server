@@ -12,8 +12,9 @@ Item {
     property string title: "AirMesh"
     property string subtitle: "Local-first networking"
     property bool showSubtitle: true
-    // Plate is the rounded backing square. Off for places that already sit on a surface.
-    property bool plate: true
+    // Plates are off by default: the asset carries its own glow and looks cleaner
+    // composited straight onto the surface.
+    property bool plate: false
 
     implicitWidth: row.implicitWidth
     implicitHeight: Math.max(markSize, row.implicitHeight)
@@ -30,6 +31,8 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: root.markSize * 0.28
+                // The mark asset is transparent, so a plate only adds noise. Kept as an
+                // opt-in for surfaces where the glow needs a little separation.
                 visible: root.plate
                 color: theme.brandSoft
                 border.width: 1
@@ -38,7 +41,7 @@ Item {
 
             Image {
                 anchors.fill: parent
-                anchors.margins: root.plate ? 5 : 0
+                anchors.margins: root.plate ? 2 : 0
                 source: "qrc:/icons/airmesh-mark.png"
                 sourceSize.width: 256
                 sourceSize.height: 256

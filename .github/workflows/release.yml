@@ -120,6 +120,26 @@ jobs:
           fi
           rm -f "$report"
 
+      - name: Capture UI screenshots of the release build
+        run: |
+          # Screenshots from the *staged* bundle: exactly what ships.
+          exe=dist/stage-linux/desktop/airmesh-server-desktop
+          mkdir -p dist/ui
+          export QT_QPA_PLATFORM=offscreen
+          "$exe" --screenshot dist/ui/01-login.png > dist/ui/01.log 2>&1 || true
+          for tab in 0 3 6; do
+            "$exe" --screenshot "dist/ui/0$((tab+2))-screen$tab.png" --screenshot-tab $tab > "dist/ui/0$((tab+2)).log" 2>&1 || true
+          done
+          "$exe" --screenshot dist/ui/08-sidebar.png --screenshot-tab 0 --screenshot-rail > dist/ui/08.log 2>&1 || true
+          ls -la dist/ui
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: dist/ui/*.png
+          if-no-files-found: warn
+
       - name: Build DEB package
         run: |
           chmod +x packaging/linux/build-deb.sh
@@ -184,6 +204,10 @@ jobs:
           Copy-Item desktop\build\Release\airmesh-server-desktop.exe dist\stage-windows\desktop\
           Copy-Item (Get-Command node).Source dist\stage-windows\runtime\node.exe
           Copy-Item packaging\windows\install-service.ps1 dist\stage-windows\packaging\windows\
+          # The hotspot helpers are what let AirMesh start Wi-Fi itself; without them the
+          # dashboard can detect a capable adapter but cannot broadcast.
+          Copy-Item packaging\windows\start-hotspot.ps1 dist\stage-windows\packaging\windows\
+          Copy-Item packaging\windows\stop-hotspot.ps1 dist\stage-windows\packaging\windows\
           Copy-Item packaging\windows\WinSW-LICENSE.txt dist\stage-windows\WinSW-LICENSE.txt
           # Pin the stable WinSW release and verify its GitHub-published SHA-256 digest before bundling.
           $headers = @{ Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
@@ -350,6 +374,18 @@ jobs:
         run: |
           node scripts/generate-checksums.js release-artifacts "${{ needs.verify.outputs.version }}"
           cat release-artifacts/SHA256SUMS.txt
+
+      - name: Attach UI screenshots to the release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Reviewers can see what shipped without installing anything.
+          if ls release-artifacts/ui/*.png >/dev/null 2>&1; then
+            for f in release-artifacts/ui/*.png; do
+              gh release upload "${{ needs.verify.outputs.tag }}" "$f" --clobber || true
+            done
+          fi
 
       - name: Publish Single Latest GitHub Release ${{ needs.verify.outputs.tag }}
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
