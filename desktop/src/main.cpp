@@ -2,6 +2,7 @@
 #include <QIcon>
 #include <QMenu>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QStyle>
