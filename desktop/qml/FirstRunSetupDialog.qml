@@ -136,6 +136,7 @@ Rectangle {
                 }
 
                 Text {
+                    Layout.topMargin: 22
                     text: "AirMesh Server · Local administrator console"
                     color: theme.textMuted
                     font.pixelSize: 10

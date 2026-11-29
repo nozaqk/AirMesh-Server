@@ -184,6 +184,10 @@ jobs:
           Copy-Item desktop\build\Release\airmesh-server-desktop.exe dist\stage-windows\desktop\
           Copy-Item (Get-Command node).Source dist\stage-windows\runtime\node.exe
           Copy-Item packaging\windows\install-service.ps1 dist\stage-windows\packaging\windows\
+          # The hotspot helpers are what let AirMesh start Wi-Fi itself; without them the
+          # dashboard can detect a capable adapter but cannot broadcast.
+          Copy-Item packaging\windows\start-hotspot.ps1 dist\stage-windows\packaging\windows\
+          Copy-Item packaging\windows\stop-hotspot.ps1 dist\stage-windows\packaging\windows\
           Copy-Item packaging\windows\WinSW-LICENSE.txt dist\stage-windows\WinSW-LICENSE.txt
           # Pin the stable WinSW release and verify its GitHub-published SHA-256 digest before bundling.
           $headers = @{ Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
