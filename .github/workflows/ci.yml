@@ -177,6 +177,28 @@ jobs:
             $service = Get-Service -Name "AirMeshServer"
             if ($service.Status -ne "Running") { throw "Windows service is not running after reinstall." }
             Write-Host "Upgrade-over-existing-service path succeeded."
+          } catch {
+            # The job log is not always retrievable, so put the curated diagnostic set
+            # into the job summary, which is always readable through the API.
+            $summaryPath = $env:GITHUB_STEP_SUMMARY
+            $body = @()
+            $body += "### Windows service exercise failed"
+            $body += ""
+            $body += '```'
+            if (Test-Path -LiteralPath $script:transcript) {
+              $body += Get-Content -LiteralPath $script:transcript -Tail 120
+            } else {
+              $body += "(no transcript at $script:transcript)"
+            }
+            try {
+              $svc = Get-Service -Name "AirMeshServer" -ErrorAction Stop
+              $body += "service status: $($svc.Status)"
+            } catch {
+              $body += "service status: not registered"
+            }
+            $body += '```'
+            Add-Content -LiteralPath $summaryPath -Value ($body -join "`n")
+            throw
           } finally {
             & $installScript -Action uninstall -InstallDir $stage -DataDir $dataDir
           }
