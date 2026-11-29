@@ -329,22 +329,26 @@ jobs:
 
       - name: Self-test the real desktop binary (bundled resources, Windows)
         if: runner.os == 'Windows'
-        shell: cmd
-        # cmd, not bash or pwsh: earlier attempts on those shells reported a bare exit
-        # code 1 with nothing attributed to the step. cmd echoes commands and errorlevels.
+        shell: pwsh
+        # Annotations emitted from this step are readable even though job logs are not.
         run: |
-          @echo on
-          rem MSVC is a multi-config generator, so the exe lands in build\Release, not build\.
-          set "EXE="
-          for /f "delims=" %%f in ('dir /b /s desktop\build\airmesh-server-desktop.exe 2^>nul') do if not defined EXE set "EXE=%%f"
-          if not defined EXE echo ::error file=desktop/CMakeLists.txt::airmesh-server-desktop.exe not found in desktop\build & exit /b 1
-          echo using "%EXE%"
-          set QT_QPA_PLATFORM=offscreen
-          "%EXE%" --self-test > selftest.log 2>&1
-          echo selftest_exit=%errorlevel%
-          type selftest.log
-          findstr /c:"all screens loaded from the bundled resources" selftest.log >nul
-          if errorlevel 1 echo ::error file=desktop/src/main.cpp::Windows self-test did not report a successful bundled screen load & exit /b 1
+          $ErrorActionPreference = "Continue"
+          $exe = Get-ChildItem desktop\build -Recurse -File -Filter "airmesh-server-desktop.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Host "::error file=desktop/CMakeLists.txt::exe not found"; exit 1 }
+          Write-Host "::warning file=desktop/src/main.cpp::using $($exe.FullName)"
+          $qtbin = $env:QT_ROOT_DIR
+          Write-Host "::warning file=desktop/src/main.cpp::QT_ROOT_DIR=$qtbin PATH has qt=$([bool]($env:PATH -match 'Qt'))"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $out = & $exe.FullName --self-test 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host "::warning file=desktop/src/main.cpp::exit=$code outputLength=$($out.Length)"
+          foreach ($line in ($out -split "`n" | Select-Object -First 25)) {
+            if ($line.Trim()) { Write-Host "::warning file=desktop/src/main.cpp::$($line.Trim().Replace('%','%25'))" }
+          }
+          if ($code -ne 0 -or $out -notmatch "all screens loaded from the bundled resources") {
+            Write-Host "::error file=desktop/src/main.cpp::Windows self-test failed"
+            exit 1
+          }
 
       - name: Report self-test output
         if: failure()
