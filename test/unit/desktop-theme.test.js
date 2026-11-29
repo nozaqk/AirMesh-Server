@@ -56,6 +56,21 @@ test("release packaging launches the shipped binary before publishing", () => {
   assert.match(release, /all screens loaded from the bundled resources/);
 });
 
+test("self-test verdict comes from a report file, not stdout", () => {
+  // The desktop binary is a GUI-subsystem executable: on Windows it has no console, so
+  // stdout capture in CI is empty even when the run succeeded. Both the app and every
+  // pipeline that gates a release must therefore agree on the report file.
+  const main = readFileSync(join(root, "desktop", "src", "main.cpp"), "utf8");
+  assert.match(main, /airmesh-selftest\.log/);
+  assert.match(main, /self-test: PASS all screens loaded from the bundled resources/);
+
+  for (const file of [".github/workflows/ci.yml", ".github/workflows/release.yml"]) {
+    const wf = readFileSync(join(root, file), "utf8");
+    assert.match(wf, /self-test: PASS/, `${file} must read the report file`);
+    assert.match(wf, /airmesh-selftest\.log/, `${file} must look for the report file`);
+  }
+});
+
 test("every QML file is registered in the Qt QML module", () => {
   const cmake = readFileSync(join(root, "desktop", "CMakeLists.txt"), "utf8");
   const moduleBlock = cmake.slice(cmake.indexOf("qt_add_qml_module"), cmake.indexOf("qt_add_resources"));

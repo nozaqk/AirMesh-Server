@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QDir>
 #include <QFile>
 #include <QIcon>
 #include <QMenu>
@@ -17,9 +18,25 @@
 
 namespace {
 
+// Where the self-test leaves its verdict. The desktop binary is a GUI-subsystem
+// executable: on Windows it has no console at all, so stdout capture in CI comes back
+// empty even when the run succeeded. A file next to the binary is the reliable channel.
+QString selfTestReportPath() {
+    return QDir(QCoreApplication::applicationDirPath())
+        .filePath(QStringLiteral("airmesh-selftest.log"));
+}
+
 // Loads every screen from the bundled resources. Used by --self-test so the *shipped*
 // binary can prove it is able to construct its own UI, which the old offscreen test
 // (loading files from the source tree) could not do.
+void writeSelfTestReport(const QStringList &lines) {
+    QFile report(selfTestReportPath());
+    if (report.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        report.write(lines.join(QLatin1Char('\n')).toUtf8());
+        report.write("\n");
+    }
+}
+
 int runSelfTest(QQmlApplicationEngine &engine) {
     const QStringList screens = {
         QStringLiteral("Main.qml"),
@@ -41,29 +58,40 @@ int runSelfTest(QQmlApplicationEngine &engine) {
         QStringLiteral("views/SettingsUpdatesView.qml")
     };
 
+    QStringList report;
     int failures = 0;
     for (const QString &screen : screens) {
         QQmlComponent component(&engine,
             QUrl(QStringLiteral("qrc:/qt/qml/AirMeshDesktop/qml/") + screen));
         if (!component.isReady()) {
-            qCritical().noquote() << "FAIL" << screen << component.errorString();
+            const QString line = QStringLiteral("FAIL %1 %2").arg(screen, component.errorString());
+            qCritical().noquote() << line;
+            report << line;
             failures++;
             continue;
         }
         QObject *object = component.create();
         if (!object) {
-            qCritical().noquote() << "FAIL (create)" << screen << component.errorString();
+            const QString line = QStringLiteral("FAIL (create) %1 %2").arg(screen, component.errorString());
+            qCritical().noquote() << line;
+            report << line;
             failures++;
             continue;
         }
         delete object;
-        qInfo().noquote() << "ok" << screen;
+        const QString line = QStringLiteral("ok %1").arg(screen);
+        qInfo().noquote() << line;
+        report << line;
     }
 
     if (failures > 0) {
+        report << QStringLiteral("self-test: FAIL %1 screen(s) failed to load").arg(failures);
+        writeSelfTestReport(report);
         qCritical() << failures << "screen(s) failed to load";
         return 1;
     }
+    report << QStringLiteral("self-test: PASS all screens loaded from the bundled resources");
+    writeSelfTestReport(report);
     qInfo() << "all screens loaded from the bundled resources";
     return 0;
 }
@@ -118,15 +146,9 @@ int main(int argc, char *argv[]) {
     );
 
     if (app.arguments().contains(QStringLiteral("--self-test"))) {
-        // Flush and write a file as well as stderr: the packaged-binary check runs this
-        // inside CI, where step logs are not always retrievable, and an empty capture
-        // would otherwise make the failure impossible to diagnose.
-        const int rc = runSelfTest(engine);
-        QFile report(QStringLiteral("airmesh-selftest.log"));
-        if (report.open(QIODevice::WriteOnly | QIODevice::Text)) {
-            report.write(QStringLiteral("self-test exit=%1\n").arg(rc).toUtf8());
-        }
-        return rc;
+        // runSelfTest() writes airmesh-selftest.log next to the binary and returns the
+        // verdict; CI and the release pipeline read that file, never stdout.
+        return runSelfTest(engine);
     }
 
     engine.load(url);

@@ -305,65 +305,37 @@ jobs:
           fi
 
       - name: Self-test the real desktop binary (bundled resources)
-        if: runner.os != 'Windows'
+        id: selftest
         shell: bash
+        # The binary writes airmesh-selftest.log beside itself; it is a GUI-subsystem
+        # executable, so on Windows stdout is absent entirely. Always judge by the file.
         run: |
-          # The smoke test loads QML from the source tree; this loads from the same resource
-          # bundle the shipped app uses, which is where the launch failure originated.
-          # Guard every probe: a non-zero pipeline in $(...) aborts the step under `bash -e`.
           set +e
-          exe=$(find desktop/build -maxdepth 2 -name "airmesh-server-desktop" -type f 2>/dev/null | sort | sed -n 1p)
+          find desktop/build -name "airmesh-server-desktop*" -type f 2>/dev/null | sed -n 1,20p
+          exe=$(find desktop/build \( -name "airmesh-server-desktop" -o -name "airmesh-server-desktop.exe" \) -type f 2>/dev/null | sort | sed -n 1p)
           if [ -z "$exe" ]; then
-            echo "::error::airmesh-server-desktop was not built"
+            echo "::error file=desktop/CMakeLists.txt::airmesh-server-desktop was not built"
             exit 1
           fi
           echo "running $exe --self-test"
-          QT_QPA_PLATFORM=offscreen "$exe" --self-test > selftest.log 2>&1
-          status=$?
-          cat selftest.log
-          if [ "$status" -ne 0 ] || ! grep -q "all screens loaded from the bundled resources" selftest.log; then
-            msg=$(grep -iE "fail|error|not a type|cannot" selftest.log 2>/dev/null | sed -n 1,12p | tr '\n' ' ' | sed 's/%/%25/g' || true)
-            echo "::error file=desktop/src/main.cpp::self-test failed (exit $status): ${msg:-no output captured}"
-            exit 1
+          QT_QPA_PLATFORM=offscreen "$exe" --self-test > exe-stdout.log 2>&1
+          code=$?
+          set -e
+          cat exe-stdout.log
+          report="$(dirname "$exe")/airmesh-selftest.log"
+          echo "exit=$code report=$report"
+          if [ -f "$report" ]; then cat "$report"; fi
+          body=""
+          if [ -f "$report" ]; then body=$(cat "$report"); fi
+          if echo "$body" | grep -q "self-test: PASS"; then
+            exit 0
           fi
-
-      - name: Self-test the real desktop binary (bundled resources, Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        # Annotations emitted from this step are readable even though job logs are not.
-        run: |
-          $ErrorActionPreference = "Continue"
-          $exe = Get-ChildItem desktop\build -Recurse -File -Filter "airmesh-server-desktop.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { Write-Host "::error file=desktop/CMakeLists.txt::exe not found"; exit 1 }
-          Write-Host "::warning file=desktop/src/main.cpp::using $($exe.FullName)"
-          $qtbin = $env:QT_ROOT_DIR
-          Write-Host "::warning file=desktop/src/main.cpp::QT_ROOT_DIR=$qtbin PATH has qt=$([bool]($env:PATH -match 'Qt'))"
-          $env:QT_QPA_PLATFORM = "offscreen"
-          $out = & $exe.FullName --self-test 2>&1 | Out-String
-          $code = $LASTEXITCODE
-          Write-Host "::warning file=desktop/src/main.cpp::exit=$code outputLength=$($out.Length)"
-          foreach ($line in ($out -split "`n" | Select-Object -First 25)) {
-            if ($line.Trim()) { Write-Host "::warning file=desktop/src/main.cpp::$($line.Trim().Replace('%','%25'))" }
-          }
-          if ($code -ne 0 -or $out -notmatch "all screens loaded from the bundled resources") {
-            Write-Host "::error file=desktop/src/main.cpp::Windows self-test failed"
-            exit 1
-          }
-
-      - name: Report self-test output
-        if: failure()
-        shell: pwsh
-        # Step logs are not retrievable in this environment; annotations are. Replay the
-        # captured self-test output one annotation per line so failures are diagnosable.
-        run: |
-          if (Test-Path selftest.log) {
-            Get-Content selftest.log | Select-Object -First 30 | ForEach-Object {
-              $safe = $_.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
-              Write-Host "::warning file=desktop/src/main.cpp::$safe"
-            }
-          } else {
-            Write-Host "::warning file=desktop/src/main.cpp::selftest.log was not created"
-          }
+          msg=$(echo "$body" | grep -iE "FAIL|not a type|cannot" | sed -n 1,10p | tr '\n' ' ' | sed 's/%/%25/g' || true)
+          if [ -z "$msg" ]; then
+            msg=$(sed -n 1,10p exe-stdout.log | tr '\n' ' ' | sed 's/%/%25/g' || true)
+          fi
+          echo "::error file=desktop/src/main.cpp::self-test failed (exit $code): ${msg:-no report and no output}"
+          exit 1
 
       - name: Load every QML screen offscreen
         shell: bash
