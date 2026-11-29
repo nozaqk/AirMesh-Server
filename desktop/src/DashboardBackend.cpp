@@ -1,7 +1,9 @@
 #include "DashboardBackend.h"
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSettings>
 
 DashboardBackend::DashboardBackend(QObject *parent)
     : QObject(parent)
@@ -10,6 +12,7 @@ DashboardBackend::DashboardBackend(QObject *parent)
     , m_pollTimer(this)
     , m_startupTimer(this)
 {
+    reloadStartWithWindows();
     m_pollTimer.setInterval(5000);
     connect(&m_pollTimer, &QTimer::timeout, this, [this]() {
         if (m_serviceBusy) {
@@ -90,6 +93,12 @@ void DashboardBackend::pollStartupReadiness() {
 
 void DashboardBackend::checkServerStatus() {
     m_osServiceStatus = m_service.queryServiceStatus();
+    // A retry clears credential/session errors left over from a previous attempt, so the
+    // next action is interpreted fresh instead of showing a stale "authentication required".
+    if (m_lastError.contains(QStringLiteral("authentication"), Qt::CaseInsensitive) ||
+        m_lastError.contains(QStringLiteral("session"), Qt::CaseInsensitive)) {
+        setError(QString());
+    }
     m_ipc.sendRequest(QStringLiteral("admin.status"), QJsonObject(),
         [this](bool ok, const QJsonObject &res, const QString &err) {
             m_serviceReachable = ok;
@@ -427,6 +436,41 @@ void DashboardBackend::runDatabaseIntegrityCheck() {
                 refreshAll();
             }
         });
+}
+
+void DashboardBackend::setStartWithWindows(bool enabled) {
+#if defined(Q_OS_WIN)
+    // HKCU run entry: the dashboard is a per-user UI that also opens the local IPC
+    // channel, so launching it after sign-in means the administration window and the
+    // service connection are ready without the user starting anything by hand. The
+    // background service itself already starts automatically at boot.
+    QSettings runKey(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"),
+                     QSettings::NativeFormat);
+    if (enabled) {
+        runKey.setValue(QStringLiteral("AirMeshServerDashboard"), QCoreApplication::applicationFilePath());
+    } else {
+        runKey.remove(QStringLiteral("AirMeshServerDashboard"));
+    }
+    runKey.sync();
+    m_startWithWindows = enabled;
+    setNotice(enabled ? QStringLiteral("AirMesh Server will start automatically after you sign in.")
+                      : QStringLiteral("AirMesh Server will no longer start automatically after sign-in."));
+    emit stateChanged();
+#else
+    Q_UNUSED(enabled);
+    m_startWithWindows = false;
+    setError(QStringLiteral("Automatic start after sign-in is currently managed on Windows only."));
+#endif
+}
+
+void DashboardBackend::reloadStartWithWindows() {
+#if defined(Q_OS_WIN)
+    QSettings runKey(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"),
+                     QSettings::NativeFormat);
+    m_startWithWindows = runKey.contains(QStringLiteral("AirMeshServerDashboard"));
+#else
+    m_startWithWindows = false;
+#endif
 }
 
 void DashboardBackend::startBackgroundService() {

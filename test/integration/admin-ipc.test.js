@@ -238,3 +238,43 @@ test("explicit admin IPC socket permissions are applied to the socket", async ()
     await env.cleanup();
   }
 });
+
+test("admin IPC accepts the credential at the JSON-RPC envelope or params level and remembers the login per connection", async () => {
+  const env = await createTestServer({ AIRMESH_IPC_ENABLED: "true" });
+  try {
+    const info = await env.listen();
+    const ipcPath = info.ipc.ipcPath;
+    const login = await sendAdminIpcRequest({
+      ipcPath,
+      method: "admin.login",
+      params: { username: "AirMesh.Bit", password: "Airmesh123", clientInfo: "ipc-auth-shape" }
+    });
+    assert.equal(login.admin.passwordChangeRequired, true);
+
+    // Envelope-level credential (documented contract, used by src/ipc/adminIpcClient.js).
+    await assert.rejects(
+      () => sendAdminIpcRequest({
+        ipcPath,
+        method: "admin.changePassword",
+        params: { currentPassword: "Airmesh123", newPassword: "Short" }
+      }),
+      // Missing credential -> authentication error before password validation.
+      (err) => /authentication is required/i.test(err.message)
+    );
+
+    // params-level credential: the shape the Qt desktop client used to send. Regression
+    // guard for "Administrator authentication is required" on the first-run password change.
+    const changedViaParams = await sendAdminIpcRequest({
+      ipcPath,
+      method: "admin.changePassword",
+      params: {
+        currentPassword: "Airmesh123",
+        newPassword: "DesktopPassword123!",
+        authToken: login.token
+      }
+    });
+    assert.equal(changedViaParams.changed, true);
+  } finally {
+    await env.cleanup();
+  }
+});

@@ -22,6 +22,8 @@ class DashboardBackend : public QObject {
     Q_PROPERTY(bool authenticated READ authenticated NOTIFY stateChanged)
     Q_PROPERTY(QString adminUsername READ adminUsername NOTIFY stateChanged)
     Q_PROPERTY(bool passwordChangeRequired READ passwordChangeRequired NOTIFY stateChanged)
+    Q_PROPERTY(bool startWithWindows READ startWithWindows NOTIFY stateChanged)
+    Q_PROPERTY(bool startWithWindowsSupported READ startWithWindowsSupported CONSTANT)
     Q_PROPERTY(QString ipcPath READ ipcPath WRITE setIpcPath NOTIFY stateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
     Q_PROPERTY(QString lastNotice READ lastNotice NOTIFY noticeChanged)
@@ -50,6 +52,14 @@ public:
     bool authenticated() const { return m_authenticated; }
     QString adminUsername() const { return m_adminUsername; }
     bool passwordChangeRequired() const { return m_passwordChangeRequired; }
+    bool startWithWindows() const { return m_startWithWindows; }
+    bool startWithWindowsSupported() const {
+#if defined(Q_OS_WIN)
+        return true;
+#else
+        return false;
+#endif
+    }
     QString ipcPath() const { return m_ipc.ipcPath(); }
     void setIpcPath(const QString &path);
     QString lastError() const { return m_lastError; }
@@ -71,6 +81,7 @@ public:
 
     // Bootstrap & Administrator Authentication
     Q_INVOKABLE void checkServerStatus();
+    Q_INVOKABLE void setStartWithWindows(bool enabled);
     Q_INVOKABLE void changeAdminPassword(const QString &currentPassword, const QString &newPassword);
     Q_INVOKABLE void loginAdmin(const QString &username, const QString &password);
     Q_INVOKABLE void logoutAdmin();
@@ -125,6 +136,8 @@ private:
     bool m_authenticated = false;
     QString m_adminUsername;
     bool m_passwordChangeRequired = false;
+    bool m_startWithWindows = false;
+    void reloadStartWithWindows();
     QString m_lastError;
     QString m_lastNotice;
 

@@ -82,6 +82,14 @@ Rectangle {
                         }
                     }
 
+                    // Start the administration window automatically after sign-in.
+                    CheckBox {
+                        visible: backend.startWithWindowsSupported
+                        text: "Start AirMesh Server automatically after sign-in"
+                        checked: backend.startWithWindows
+                        onToggled: backend.setStartWithWindows(checked)
+                    }
+
                     ScrollView {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 160

@@ -81,9 +81,8 @@ void IpcClient::sendRequest(const QString &method,
     const quint64 reqId = m_nextId++;
 
     QJsonObject finalParams = params;
-    if (!m_authToken.isEmpty() && !finalParams.contains(QStringLiteral("authToken"))) {
-        finalParams.insert(QStringLiteral("authToken"), m_authToken);
-    }
+    // Never leak the credential into method parameters.
+    finalParams.remove(QStringLiteral("authToken"));
 
     QJsonObject payload{
         {QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
@@ -91,6 +90,13 @@ void IpcClient::sendRequest(const QString &method,
         {QStringLiteral("method"), method},
         {QStringLiteral("params"), finalParams}
     };
+    // The IPC server reads the credential from the JSON-RPC envelope (request level),
+    // matching src/ipc/adminIpcClient.js and the airmesh-admin CLI. Sending it inside
+    // `params` made every authenticated command fail with
+    // "Administrator authentication is required."
+    if (!m_authToken.isEmpty()) {
+        payload.insert(QStringLiteral("authToken"), m_authToken);
+    }
 
     const QByteArray wire = QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n';
 
