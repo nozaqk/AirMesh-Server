@@ -308,8 +308,8 @@ void DashboardBackend::loadDemoState(bool withLogin) {
         {QStringLiteral("host"), QStringLiteral("0.0.0.0")},
         {QStringLiteral("mode"), QStringLiteral("lan")}};
     m_updateStatus = QVariantMap{
-        {QStringLiteral("currentVersion"), QStringLiteral("1.3.6")},
-        {QStringLiteral("latestVersion"), QStringLiteral("1.3.6")},
+        {QStringLiteral("currentVersion"), QStringLiteral("1.3.7")},
+        {QStringLiteral("latestVersion"), QStringLiteral("1.3.7")},
         {QStringLiteral("updateAvailable"), false}};
     emit stateChanged();
     emit dataChanged();
