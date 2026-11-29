@@ -132,3 +132,14 @@ test("dashboard log panel reads the installer's own service transcript", () => {
   // The empty state must list every path that was checked.
   assert.match(cpp, /message\.append\(QStringLiteral\("  %1"\)/);
 });
+
+test("service diagnostics never fail the script they are diagnosing", () => {
+  const script = read("packaging/windows/install-service.ps1");
+  const tailFn = script.slice(script.indexOf("function Write-LogTail"), script.indexOf("function Invoke-WinSw"));
+  // Reading a log the service still holds must be caught, not abort diagnostics.
+  assert.match(tailFn, /try \{/);
+  assert.match(tailFn, /could not read this log/);
+  const diagFn = script.slice(script.indexOf("function Write-ServiceFailureDiagnostics"), script.indexOf("function Remove-ExistingService"));
+  assert.match(diagFn, /sc qc failed/);
+  assert.match(diagFn, /sc query failed/);
+});

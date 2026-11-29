@@ -60,9 +60,15 @@ function Test-Elevated {
 
 function Write-LogTail {
     param([string]$Path, [int]$Lines = 40)
-    if (Test-Path -LiteralPath $Path -PathType Leaf) {
-        Write-Diag "---- $Path ----"
-        Get-Content -LiteralPath $Path -Tail $Lines | ForEach-Object { Write-Diag "  $_" }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    Write-Diag "---- $Path ----"
+    try {
+        # WinSW may still hold the file while the service is stopping, so diagnostics
+        # must never be the thing that fails.
+        $content = Get-Content -LiteralPath $Path -Tail $Lines -ErrorAction Stop
+        $content | ForEach-Object { Write-Diag "  $_" }
+    } catch {
+        Write-Diag "  (could not read this log: $($_.Exception.Message))"
     }
 }
 
@@ -219,8 +225,12 @@ function Write-ServiceFailureDiagnostics {
         Write-Diag "Service status: not registered with the Service Control Manager."
     }
 
-    & sc.exe qc $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc qc: $_" }
-    & sc.exe query $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc query: $_" }
+    try {
+        & sc.exe qc $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc qc: $_" }
+    } catch { Write-Diag "sc qc failed: $($_.Exception.Message)" }
+    try {
+        & sc.exe query $ServiceName 2>&1 | ForEach-Object { Write-Diag "sc query: $_" }
+    } catch { Write-Diag "sc query failed: $($_.Exception.Message)" }
 
     foreach ($required in @(
         (Join-Path $InstallDir "AirMeshServer.exe"),
