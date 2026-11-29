@@ -17,6 +17,14 @@
     textSecondary: "#9BAAB9",
     textMuted: "#6B7C8F",
 
+    // Brand. Sampled from packaging/icons/app-icon.png so the UI matches the app mark:
+    // the hexagon/circuit ring is a mint-to-emerald gradient (#22FFB5 -> #1E9D73).
+    brand: "#22DDA0",
+    brandBright: "#22FFB5",
+    brandDeep: "#1E9D73",
+    brandSoft: "#0C2A22",
+    brandBorder: "#1B5C46",
+
     // Accents.
     accent: "#3B9EFF",
     accentDeep: "#1F6FD0",

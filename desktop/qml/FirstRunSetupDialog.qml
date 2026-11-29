@@ -29,20 +29,20 @@ Rectangle {
                 color: theme.border
             }
 
-            // Soft accent glow, top-left.
+            // Brand glow, sampled from the mint/emerald app mark.
             Rectangle {
-                width: 420; height: 420
-                radius: 210
-                x: -160; y: -140
-                color: theme.accent
-                opacity: 0.055
+                width: 460; height: 460
+                radius: 230
+                x: -170; y: -170
+                color: theme.brand
+                opacity: 0.06
             }
             Rectangle {
-                width: 300; height: 300
-                radius: 150
-                x: 120; y: 380
-                color: theme.purple
-                opacity: 0.045
+                width: 340; height: 340
+                radius: 170
+                x: 90; y: 400
+                color: theme.brandDeep
+                opacity: 0.05
             }
 
             ColumnLayout {
@@ -50,32 +50,43 @@ Rectangle {
                 anchors.margins: 44
                 spacing: 0
 
-                RowLayout {
-                    spacing: 11
-                    Rectangle {
-                        width: 34; height: 34; radius: 10
-                        color: theme.accentSoft
-                        border.width: 1
-                        border.color: "#1E4C77"
-                        Icon { anchors.centerIn: parent; name: "server"; size: 18; color: theme.accent }
-                    }
-                    ColumnLayout {
-                        spacing: 1
-                        Text {
-                            text: "AirMesh"
-                            color: theme.textPrimary
-                            font.pixelSize: 19
-                            font.weight: Font.Bold
-                        }
-                        Text {
-                            text: "Local-first networking"
-                            color: theme.textMuted
-                            font.pixelSize: 11
-                        }
-                    }
-                }
+                BrandMark { markSize: 36; titleSize: 19 }
 
                 Item { Layout.fillHeight: true }
+
+                // The oversized mark carries the panel, so the empty lower half reads as
+                // deliberate brand artwork instead of missing content.
+                Item {
+                    id: markStage
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(parent.height * 0.3, 168)
+                    Layout.bottomMargin: 14
+
+                    readonly property real mark: Math.min(width, height) * 0.82
+
+                    Image {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: markStage.mark
+                        height: markStage.mark
+                        source: "qrc:/icons/airmesh-mark.png"
+                        sourceSize.width: 512
+                        sourceSize.height: 512
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                    }
+                    // Soft mint echo behind the mark.
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: markStage.mark * 1.12
+                        height: markStage.mark * 1.12
+                        radius: width / 2
+                        color: theme.brand
+                        opacity: 0.05
+                        z: -1
+                    }
+                }
 
                 ColumnLayout {
                     spacing: 16
@@ -132,8 +143,6 @@ Rectangle {
                     }
                 }
 
-                Item { Layout.fillHeight: true }
-
                 Text {
                     text: "AirMesh Server · Local administrator console"
                     color: theme.textMuted
@@ -142,7 +151,7 @@ Rectangle {
             }
         }
 
-        // ── Form panel ──────────────────────────────────────────────────────
+        // ── Form panel: the card sits dead centre of the available space ──────
         Item {
             width: root.wide ? parent.width * 0.58 : parent.width
             height: parent.height
@@ -150,36 +159,27 @@ Rectangle {
             Flickable {
                 anchors.fill: parent
                 contentWidth: width
-                contentHeight: formColumn.height + 80
+                // Symmetric padding: equal top and bottom means the card is optically as
+                // well as mathematically centered, and it scrolls once the window is short.
+                contentHeight: formColumn.height + 96
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
                 ColumnLayout {
                     id: formColumn
-                    width: Math.min(parent.width - 56, 400)
+                    width: Math.min(parent.width - 56, 392)
                     x: (parent.width - width) / 2
-                    y: Math.max(40, (parent.height - height) / 2)
+                    y: Math.max(48, (parent.height - height) / 2)
                     spacing: 0
 
-                    // Compact brand mark when the side panel is hidden.
-                    RowLayout {
-                        visible: !root.wide
+                    // The card is centered and self-contained: the brand lockup sits above
+                    // it on every window size, so the form never looks stranded.
+                    BrandMark {
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 22
-                        spacing: 9
-                        Rectangle {
-                            width: 30; height: 30; radius: 9
-                            color: theme.accentSoft
-                            border.width: 1
-                            border.color: "#1E4C77"
-                            Icon { anchors.centerIn: parent; name: "server"; size: 16; color: theme.accent }
-                        }
-                        Text {
-                            text: "AirMesh"
-                            color: theme.textPrimary
-                            font.pixelSize: 17
-                            font.weight: Font.Bold
-                        }
+                        Layout.bottomMargin: 26
+                        markSize: 44
+                        titleSize: 21
+                        showSubtitle: false
                     }
 
                     Text {
@@ -189,11 +189,13 @@ Rectangle {
                         font.pixelSize: 24
                         font.weight: Font.Bold
                         Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
                     }
 
                     Text {
-                        Layout.topMargin: 6
-                        Layout.bottomMargin: 20
+                        Layout.topMargin: 7
+                        Layout.bottomMargin: 22
+                        horizontalAlignment: Text.AlignHCenter
                         text: !backend.serviceReachable
                               ? "The background service is not reachable over local IPC. Start it below, or inspect the offline logs."
                               : (backend.passwordChangeRequired
@@ -209,11 +211,28 @@ Rectangle {
                     // ── Form card ───────────────────────────────────────────
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: formLayout.implicitHeight + 40
+                        implicitHeight: formLayout.implicitHeight + 44
                         color: theme.surface
                         border.width: 1
-                        border.color: theme.border
+                        border.color: theme.borderStrong
                         radius: theme.radiusLg
+
+                        // Thin mint edge on top ties the card to the brand mark.
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: 1
+                            height: 2
+                            radius: 1
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: "transparent" }
+                                GradientStop { position: 0.5; color: theme.brand }
+                                GradientStop { position: 1.0; color: "transparent" }
+                            }
+                            opacity: 0.55
+                        }
 
                         ColumnLayout {
                             id: formLayout
@@ -451,6 +470,26 @@ Rectangle {
                                     }
                                 }
                             }
+                        }
+
+                        // Thin mint edge along the top of the card: brand cue, drawn last
+                        // so it sits above the card body rather than under the content.
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.topMargin: 1
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            height: 2
+                            radius: 1
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0; color: "transparent" }
+                                GradientStop { position: 0.5; color: theme.brand }
+                                GradientStop { position: 1.0; color: "transparent" }
+                            }
+                            opacity: 0.6
                         }
                     }
 

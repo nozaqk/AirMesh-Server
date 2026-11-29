@@ -338,23 +338,36 @@ void DashboardBackend::refreshNetwork() {
 }
 
 void DashboardBackend::startHotspot(const QString &ssid, const QString &passphrase) {
+    if (m_hotspotBusy) return;
     QJsonObject params{{QStringLiteral("ssid"), ssid}};
     if (!passphrase.isEmpty()) params.insert(QStringLiteral("passphrase"), passphrase);
+    m_hotspotBusy = true;
+    emit stateChanged();
     m_ipc.sendRequest(QStringLiteral("network.hotspot.start"), params,
         [this](bool ok, const QJsonObject &res, const QString &err) {
+            m_hotspotBusy = false;
+            emit stateChanged();
             if (!ok) setError(err);
             else {
-                setNotice(QStringLiteral("Hotspot '%1' active on %2.").arg(
-                    res.value(QStringLiteral("ssid")).toString(),
-                    res.value(QStringLiteral("interfaceName")).toString()));
+                const QString generated = res.value(QStringLiteral("passphrase")).toString();
+                setNotice(generated.isEmpty()
+                    ? QStringLiteral("Hotspot “%1” is broadcasting.").arg(
+                          res.value(QStringLiteral("ssid")).toString())
+                    : QStringLiteral("Hotspot “%1” is broadcasting. Password: %2").arg(
+                          res.value(QStringLiteral("ssid")).toString(), generated));
                 refreshNetwork();
             }
         });
 }
 
 void DashboardBackend::stopHotspot() {
+    if (m_hotspotBusy) return;
+    m_hotspotBusy = true;
+    emit stateChanged();
     m_ipc.sendRequest(QStringLiteral("network.hotspot.stop"), QJsonObject(),
         [this](bool ok, const QJsonObject &, const QString &err) {
+            m_hotspotBusy = false;
+            emit stateChanged();
             if (!ok) setError(err);
             else {
                 setNotice(QStringLiteral("Wi-Fi hotspot stopped."));

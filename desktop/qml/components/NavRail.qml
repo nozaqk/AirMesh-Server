@@ -55,36 +55,14 @@ Rectangle {
                 anchors.rightMargin: 10
                 spacing: 10
 
-                Rectangle {
-                    width: 28
-                    height: 28
-                    radius: 8
-                    color: theme.accentSoft
-                    border.width: 1
-                    border.color: "#1E4C77"
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "server"
-                        size: 16
-                        color: theme.accent
-                    }
+                // Same mark as the app icon, so the rail matches the product identity.
+                BrandMark {
+                    markSize: 30
+                    titleSize: 15
+                    showSubtitle: false
                 }
 
-                ColumnLayout {
-                    spacing: 1
-                    Layout.fillWidth: true
-                    Text {
-                        text: "AirMesh"
-                        color: theme.textPrimary
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
-                    }
-                    Text {
-                        text: "Server Administration"
-                        color: theme.textMuted
-                        font.pixelSize: 10
-                    }
-                }
+                Item { Layout.fillWidth: true }
 
                 // Pin toggle: keeps the rail docked instead of overlaying.
                 Item {

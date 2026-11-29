@@ -7,8 +7,10 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QStyle>
 #include <QSystemTrayIcon>
+#include <QTimer>
 #include <QWindow>
 
 #include <QQmlEngine>
@@ -144,6 +146,36 @@ int main(int argc, char *argv[]) {
             }
         }
     );
+
+    // Development/CI helper: render a screen and write it to a PNG. Used to review layout
+    // changes without a display. Never reachable from normal launch.
+    const QStringList args = app.arguments();
+    const int shotFlag = args.indexOf(QStringLiteral("--screenshot"));
+    if (shotFlag >= 0 && shotFlag + 1 < args.size()) {
+        const QString target = args.at(shotFlag + 1);
+        const int tabFlag = args.indexOf(QStringLiteral("--screenshot-tab"));
+        if (tabFlag >= 0 && tabFlag + 1 < args.size()) {
+            engine.rootContext()->setContextProperty(QStringLiteral("previewTab"),
+                                                     args.at(tabFlag + 1).toInt());
+        } else {
+            engine.rootContext()->setContextProperty(QStringLiteral("previewTab"), -1);
+        }
+        engine.rootContext()->setContextProperty(QStringLiteral("previewMode"), true);
+        engine.load(url);
+        if (engine.rootObjects().isEmpty()) {
+            qCritical("screenshot: window creation failed");
+            return 1;
+        }
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QTimer::singleShot(1500, &app, [window, target]() {
+            if (!window) { QCoreApplication::exit(1); return; }
+            const QImage image = window->grabWindow();
+            const bool saved = image.save(target);
+            qInfo().noquote() << "screenshot" << (saved ? "written to" : "FAILED for") << target;
+            QCoreApplication::exit(saved ? 0 : 1);
+        });
+        return app.exec();
+    }
 
     if (app.arguments().contains(QStringLiteral("--self-test"))) {
         // runSelfTest() writes airmesh-selftest.log next to the binary and returns the
