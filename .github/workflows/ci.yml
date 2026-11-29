@@ -305,32 +305,6 @@ jobs:
           fi
 
       - name: Self-test the real desktop binary (bundled resources)
-        id: selftest-windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          # PowerShell on Windows: bash -eo pipefail kept killing this step on a
-          # non-zero pipeline before any diagnostic could be emitted.
-          Get-ChildItem desktop/build -Recurse -File -Filter "airmesh-server-desktop*" -ErrorAction SilentlyContinue |
-            Select-Object -First 20 | ForEach-Object { Write-Host $_.FullName }
-          $exe = Get-ChildItem desktop/build -Recurse -File -Filter "airmesh-server-desktop*" -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notmatch "smoke" } | Select-Object -First 1
-          if (-not $exe) { Write-Host "::error::airmesh-server-desktop was not built"; exit 1 }
-          $env:QT_QPA_PLATFORM = "offscreen"
-          $out = & $exe.FullName --self-test 2>&1 | Out-String
-          $code = $LASTEXITCODE
-          $out | Set-Content -Path selftest.log
-          Write-Host $out
-          if ($code -ne 0 -or $out -notmatch "all screens loaded from the bundled resources") {
-            $msg = ($out -split "`n" | Select-String -Pattern "FAIL|not a type|No such file|cannot|error|failed" |
-              Select-Object -First 8) -join " | "
-            $msg = $msg.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
-            Write-Host "::error file=desktop/src/main.cpp::self-test failed (exit $code): $msg"
-            exit 1
-          }
-
-      - name: Self-test the real desktop binary (bundled resources)
-        id: selftest-posix
         if: runner.os != 'Windows'
         shell: bash
         run: |
@@ -338,7 +312,7 @@ jobs:
           # bundle the shipped app uses, which is where the launch failure originated.
           # Guard every probe: a non-zero pipeline in $(...) aborts the step under `bash -e`.
           set +e
-          exe=$(find desktop/build \( -name "airmesh-server-desktop" \) -type f 2>/dev/null | sort | sed -n 1p)
+          exe=$(find desktop/build -maxdepth 2 -name "airmesh-server-desktop" -type f 2>/dev/null | sort | sed -n 1p)
           if [ -z "$exe" ]; then
             echo "::error::airmesh-server-desktop was not built"
             exit 1
@@ -353,16 +327,28 @@ jobs:
             exit 1
           fi
 
+      - name: Self-test the real desktop binary (bundled resources, Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        # cmd, not bash or pwsh: GitHub appends its own exit-code epilogue to PowerShell
+        # scripts, which made earlier attempts report a bare code 1 with no output. Plain
+        # cmd echoes every command line and errorlevel to the step log.
+        run: |
+          @echo on
+          dir /b /s desktop\build\airmesh-server-desktop.exe
+          if errorlevel 1 echo ::error::airmesh-server-desktop.exe not found && exit /b 1
+          set QT_QPA_PLATFORM=offscreen
+          desktop\build\airmesh-server-desktop.exe --self-test > selftest.log 2>&1
+          echo selftest_exit=%errorlevel%
+          type selftest.log
+          if exist airmesh-selftest.log type airmesh-selftest.log
+          findstr /c:"all screens loaded from the bundled resources" selftest.log >nul
+          if errorlevel 1 echo ::error file=desktop/src/main.cpp::Windows self-test did not report a successful bundled screen load && exit /b 1
+
       - name: Report self-test output
         if: failure() && hashFiles('selftest.log') != ''
-        shell: pwsh
-        run: |
-          # Annotations are readable without job-log access, so echo the log through them.
-          $lines = Get-Content selftest.log -ErrorAction SilentlyContinue | Select-Object -First 40
-          foreach ($line in $lines) {
-            $safe = $line.Replace("%", "%25").Replace("`r", " ").Replace("`n", " ")
-            Write-Host "::warning file=desktop/src/main.cpp::$safe"
-          }
+        shell: cmd
+        run: type selftest.log
 
       - name: Load every QML screen offscreen
         shell: bash

@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QFile>
 #include <QIcon>
 #include <QMenu>
 #include <QQmlApplicationEngine>
@@ -117,7 +118,15 @@ int main(int argc, char *argv[]) {
     );
 
     if (app.arguments().contains(QStringLiteral("--self-test"))) {
-        return runSelfTest(engine);
+        // Flush and write a file as well as stderr: the packaged-binary check runs this
+        // inside CI, where step logs are not always retrievable, and an empty capture
+        // would otherwise make the failure impossible to diagnose.
+        const int rc = runSelfTest(engine);
+        QFile report(QStringLiteral("airmesh-selftest.log"));
+        if (report.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            report.write(QStringLiteral("self-test exit=%1\n").arg(rc).toUtf8());
+        }
+        return rc;
     }
 
     engine.load(url);
