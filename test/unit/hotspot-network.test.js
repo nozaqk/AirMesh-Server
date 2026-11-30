@@ -62,7 +62,8 @@ test("HotspotManager accurately detects Linux, Windows, and macOS capabilities w
   const started = await linuxCapable.startHotspot({ ssid: "AirMesh-Lab" });
   assert.equal(started.active, true);
   assert.equal(started.interfaceName, "wlan0");
-  assert.ok(started.passphrase.length >= 16);
+  // No password supplied: the built-in AirMesh password is used, never a random one.
+  assert.equal(started.passphrase, "AIRMESH123@");
 
   const stopped = await linuxCapable.stopHotspot();
   assert.equal(stopped.stopped, true);
@@ -113,7 +114,8 @@ test("HotspotManager accurately detects Linux, Windows, and macOS capabilities w
   const startedWin = await winStart.startHotspot({ ssid: "AirMesh-Local" });
   assert.equal(startedWin.active, true);
   assert.equal(startedWin.ssid, "AirMesh-Local");
-  assert.ok(startedWin.passphrase.length >= 16);
+  // Built-in password when none is supplied; it must be a usable value, never null.
+  assert.equal(startedWin.passphrase, "AIRMESH123@");
 
   // 3c. A refusal from Windows surfaces as an error, never as silent "active".
   const winDenied = new HotspotManager({
@@ -313,7 +315,9 @@ test("the hotspot password survives in status until the hotspot stops", async ()
 
   const started = await mgr.startHotspot({ ssid: "AirMesh-Lab" });
   const pw = started.passphrase;
-  assert.ok(pw && pw.length >= 16);
+  // The password is the built-in one when the operator does not supply their own; what
+  // matters here is that it is a real, usable value rather than null.
+  assert.equal(pw, "AIRMESH123@");
 
   // A fresh status read (what the dashboard polls) must still carry it.
   assert.equal(mgr.getStatus().passphrase, pw, "password must be readable while broadcasting");
@@ -397,4 +401,109 @@ test("the operator can change the hotspot password or name without stopping it",
     () => mgr.updateCredentials({ passphrase: "anotherlongpass" }),
     (err) => err.code === "hotspot_not_active"
   );
+});
+
+test("AirMesh broadcasts its own network with no setup, from server start", async () => {
+  // The operator should never have to invent an SSID or password. AirMesh ships with
+  // "AirMesh" / "AIRMESH123@" and starts broadcasting as soon as the server runs.
+  const { DEFAULT_HOTSPOT_SSID, DEFAULT_HOTSPOT_PASSPHRASE, HOTSPOT_DEFAULTS } = await import(
+    "../../src/network/hotspotManager.js"
+  );
+  assert.equal(DEFAULT_HOTSPOT_SSID, "AirMesh");
+  assert.equal(DEFAULT_HOTSPOT_PASSPHRASE, "AIRMESH123@");
+  assert.deepEqual({ ...HOTSPOT_DEFAULTS }, { ssid: "AirMesh", passphrase: "AIRMESH123@" });
+
+  const launched = [];
+  const mgr = new HotspotManager({
+    platform: "win32",
+    runCommand: async (cmd, args) => {
+      launched.push(args.join(" "));
+      return { ok: true, stdout: '{"ok":true,"ssid":"AirMesh","detail":"broadcasting","error":null}' };
+    }
+  });
+  mgr.detectCapability = async () => ({ supported: true, wifiInterfaces: [{ name: "Wi-Fi" }] });
+
+  // 1. Starting with no arguments at all must use the built-in network, not a random
+  //    password that the operator never sees.
+  const started = await mgr.startHotspot();
+  assert.equal(started.ssid, "AirMesh");
+  assert.equal(started.passphrase, "AIRMESH123@");
+  const psCall = launched.find((c) => c.includes("start-hotspot.ps1"));
+  assert.match(psCall, /-Ssid AirMesh\b/);
+  assert.match(psCall, /-Passphrase AIRMESH123@/);
+
+  // 2. New password behaviour must be unchanged when one IS supplied.
+  launched.length = 0;
+  await mgr.stopHotspot();
+  const custom = await mgr.startHotspot({ passphrase: "Operator-Chosen-1" });
+  assert.equal(custom.passphrase, "Operator-Chosen-1");
+});
+
+test("hotspot autostart runs at server start and degrades quietly", async () => {
+  const { HotspotManager: Hub } = await import("../../src/network/hotspotManager.js");
+
+  // 1. Starts the built-in network with no configuration.
+  const calls = [];
+  const mgr = new Hub({
+    platform: "win32",
+    runCommand: async (cmd, args) => {
+      calls.push(args.join(" "));
+      return { ok: true, stdout: '{"ok":true,"ssid":"AirMesh"}' };
+    }
+  });
+  mgr.detectCapability = async () => ({ supported: true });
+  const first = await mgr.autoStart();
+  assert.equal(first.started, true);
+  assert.equal(first.status.ssid, "AirMesh");
+  assert.equal(first.status.passphrase, "AIRMESH123@");
+
+  // 2. Running it twice must not restart or disturb a live hotspot.
+  const second = await mgr.autoStart();
+  assert.equal(second.started, false);
+  assert.equal(second.reason, "already-active");
+
+  // 3. A host that cannot host must not throw: a missing adapter may not stop the server.
+  const unsupported = new Hub({ platform: "win32", runCommand: async () => ({ ok: false }) });
+  unsupported.detectCapability = async () => ({ supported: false, reason: "No Wi-Fi adapter" });
+  const skipped = await unsupported.autoStart();
+  assert.equal(skipped.started, false);
+  assert.equal(skipped.reason, "unsupported");
+  assert.match(skipped.error, /No Wi-Fi adapter/);
+
+  // 4. A real start failure is reported, not thrown.
+  const failing = new Hub({ platform: "win32", runCommand: async () => ({ ok: true, stdout: "" }) });
+  failing.detectCapability = async () => ({ supported: true });
+  const failed = await failing.autoStart();
+  assert.equal(failed.started, false);
+  assert.equal(failed.reason, "start-failed");
+  assert.ok(failed.error, "the reason must reach the log");
+});
+
+test("hotspot identity is configurable but has a working default", async () => {
+  const { loadConfig } = await import("../../src/config/env.js");
+  const base = {
+    AIRMESH_TOKEN_SECRET: "x".repeat(48),
+    AIRMESH_DATABASE_PATH: "/tmp/airmesh-config-test.sqlite"
+  };
+
+  const defaults = loadConfig(base);
+  assert.equal(defaults.hotspotAutoStart, true);
+  assert.equal(defaults.hotspotSsid, "AirMesh");
+  assert.equal(defaults.hotspotPassphrase, "AIRMESH123@");
+
+  // Opting out keeps the hotspot off until it is started by hand.
+  assert.equal(loadConfig({ ...base, AIRMESH_HOTSPOT_AUTOSTART: "false" }).hotspotAutoStart, false);
+  assert.equal(loadConfig({ ...base, AIRMESH_HOTSPOT_AUTOSTART: "true" }).hotspotAutoStart, true);
+
+  const custom = loadConfig({
+    ...base,
+    AIRMESH_HOTSPOT_SSID: "School-WiFi",
+    AIRMESH_HOTSPOT_PASSPHRASE: "Secret123"
+  });
+  assert.equal(custom.hotspotSsid, "School-WiFi");
+  assert.equal(custom.hotspotPassphrase, "Secret123");
+
+  // A value Windows would refuse must fail loudly at startup, not at hotspot time.
+  assert.throws(() => loadConfig({ ...base, AIRMESH_HOTSPOT_PASSPHRASE: "short" }), /AIRMESH_HOTSPOT_PASSPHRASE/);
+  assert.throws(() => loadConfig({ ...base, AIRMESH_HOTSPOT_SSID: "x".repeat(40) }), /AIRMESH_HOTSPOT_SSID/);
 });

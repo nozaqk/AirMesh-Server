@@ -57,6 +57,23 @@ export function generateHotspotPassphrase() {
   return randomBytes(16).toString("base64url");
 }
 
+/**
+ * The AirMesh network ships with its own identity so an operator never has to invent one.
+ * These are the values used when nothing else is configured: the hotspot broadcasts as
+ * "AirMesh" with a known password the moment the server starts.
+ *
+ * Deliberately boring and stable: phones remember a network by SSID, so changing these
+ * would strand every device that already joined.
+ */
+export const DEFAULT_HOTSPOT_SSID = "AirMesh";
+export const DEFAULT_HOTSPOT_PASSPHRASE = "AIRMESH123@";
+
+/** Every value the hotspot may be configured with, in one place. */
+export const HOTSPOT_DEFAULTS = Object.freeze({
+  ssid: DEFAULT_HOTSPOT_SSID,
+  passphrase: DEFAULT_HOTSPOT_PASSPHRASE
+});
+
 export const HOTSPOT_PASSPHRASE_MIN = 8;
 export const HOTSPOT_PASSPHRASE_MAX = 63;
 
@@ -341,7 +358,12 @@ export class HotspotManager {
     };
   }
 
-  async startHotspot({ ssid = "AirMesh-Local", passphrase = null, interfaceName = null, actorId = "admin" } = {}) {
+  async startHotspot({
+    ssid = DEFAULT_HOTSPOT_SSID,
+    passphrase = DEFAULT_HOTSPOT_PASSPHRASE,
+    interfaceName = null,
+    actorId = "admin"
+  } = {}) {
     const capability = await this.detectCapability();
     if (!capability.supported) {
       const err = new Error(capability.reason || "Wi-Fi hotspot mode is not supported on this host.");
@@ -353,7 +375,11 @@ export class HotspotManager {
     if (!validateSsid(ssid)) {
       throw new Error("Hotspot SSID must be 1-32 UTF-8 bytes without control characters.");
     }
-    const finalPassphrase = passphrase || generateHotspotPassphrase();
+    // No silent randomness: the network either carries the operator's password or the one
+    // AirMesh ships with. A generated password used to appear only in a notice, so the
+    // operator could not rejoin the network after dismissing it.
+    const finalPassphrase =
+      typeof passphrase === "string" && passphrase.length > 0 ? passphrase : DEFAULT_HOTSPOT_PASSPHRASE;
     const passCheck = checkHotspotPassphrase(finalPassphrase);
     if (!passCheck.ok) {
       // A password the helper generates is always valid; this only fires for operator input.
@@ -650,6 +676,45 @@ export class HotspotManager {
     }
 
     return { stopped: true, wasActive: true };
+  }
+
+  /**
+   * Broadcasts as soon as the server is running, using whatever the operator configured or
+   * the built-in AirMesh network when nothing was configured.
+   *
+   * Silently does nothing when the host cannot host a hotspot or when one is already on.
+   * A failure is returned rather than thrown: the server must finish starting even when the
+   * Wi-Fi adapter cannot broadcast, or a missing adapter would take the whole server down.
+   */
+  async autoStart({ ssid = DEFAULT_HOTSPOT_SSID, passphrase = DEFAULT_HOTSPOT_PASSPHRASE } = {}) {
+    if (this.state.active) {
+      return { started: false, reason: "already-active", status: this.getStatus() };
+    }
+
+    let capability;
+    try {
+      capability = await this.detectCapability();
+    } catch (err) {
+      return { started: false, reason: "capability-check-failed", error: err.message };
+    }
+    if (!capability.supported) {
+      return {
+        started: false,
+        reason: "unsupported",
+        error: capability.reason || "Wi-Fi hotspot mode is not supported on this host."
+      };
+    }
+
+    try {
+      await this.startHotspot({
+        ssid: ssid || DEFAULT_HOTSPOT_SSID,
+        passphrase: passphrase || DEFAULT_HOTSPOT_PASSPHRASE,
+        actorId: "system"
+      });
+      return { started: true, status: this.getStatus() };
+    } catch (err) {
+      return { started: false, reason: "start-failed", error: err.message, code: err.code || null };
+    }
   }
 
   getStatus() {

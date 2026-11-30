@@ -6,6 +6,7 @@ import { getDatabaseStats, runIntegrityCheck } from "../db/database.js";
 import { getMigrationStatus } from "../db/migrator.js";
 import { MIGRATIONS } from "../db/migrations/index.js";
 import { inspectNetworkInterfaces } from "../network/interfaceMonitor.js";
+import { DEFAULT_HOTSPOT_PASSPHRASE, DEFAULT_HOTSPOT_SSID } from "../network/hotspotManager.js";
 import { PASSWORD_CHANGE_ALLOWED_METHODS } from "../services/adminAuthService.js";
 
 const MAX_IPC_LINE_BYTES = 1024 * 1024; // 1 MiB per JSON-RPC frame
@@ -380,8 +381,10 @@ export class AdminIpcServer {
 
       case "network.hotspot.start":
         return hotspotManager.startHotspot({
-          ssid: params.ssid || "AirMesh-Local",
-          passphrase: params.passphrase || null,
+          // Blank fields mean "use the network AirMesh ships with", not "generate a random
+          // password the operator never sees".
+          ssid: params.ssid || DEFAULT_HOTSPOT_SSID,
+          passphrase: params.passphrase || DEFAULT_HOTSPOT_PASSPHRASE,
           interfaceName: params.interfaceName || null,
           actorId: adminId
         });

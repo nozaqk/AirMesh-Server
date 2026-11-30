@@ -353,6 +353,29 @@ export async function createServerInstance({ config = null, env = process.env, o
         ipcInfo = { enabled: true, ipcPath: startedIpc.ipcPath };
       }
 
+      // Broadcast the AirMesh network immediately. Operators expect the phones to find the
+      // hotspot as soon as the server is running, not after pressing a button.
+      let hotspotInfo = { started: false, reason: "disabled" };
+      if (resolvedConfig.hotspotAutoStart) {
+        hotspotInfo = await hotspotManager.autoStart({
+          ssid: resolvedConfig.hotspotSsid,
+          passphrase: resolvedConfig.hotspotPassphrase
+        });
+        logService.write({
+          level: hotspotInfo.started ? "info" : "warn",
+          component: "network",
+          eventCode: hotspotInfo.started ? "hotspot.autostarted" : "hotspot.autostart_skipped",
+          message: hotspotInfo.started
+            ? `Broadcasting Wi-Fi network "${hotspotInfo.status.ssid}" on startup`
+            : `Hotspot autostart did not start: ${hotspotInfo.error || hotspotInfo.reason}`,
+          context: {
+            ssid: hotspotInfo.status?.ssid ?? resolvedConfig.hotspotSsid,
+            reason: hotspotInfo.reason,
+            code: hotspotInfo.code ?? null
+          }
+        });
+      }
+
       logService.write({
         level: "info",
         component: "server",
@@ -368,7 +391,7 @@ export async function createServerInstance({ config = null, env = process.env, o
         }
       });
 
-      return { address, port: actualPort, serverId, mdns: mdnsResult, ipc: ipcInfo };
+      return { address, port: actualPort, serverId, mdns: mdnsResult, ipc: ipcInfo, hotspot: hotspotInfo };
     },
     async close() {
       await app.close();
