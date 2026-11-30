@@ -507,3 +507,94 @@ test("hotspot identity is configurable but has a working default", async () => {
   assert.throws(() => loadConfig({ ...base, AIRMESH_HOTSPOT_PASSPHRASE: "short" }), /AIRMESH_HOTSPOT_PASSPHRASE/);
   assert.throws(() => loadConfig({ ...base, AIRMESH_HOTSPOT_SSID: "x".repeat(40) }), /AIRMESH_HOTSPOT_SSID/);
 });
+
+test("a phone that cannot get an address is diagnosed, not just called broadcasting", async () => {
+  // "Obtaining IP address" means the access point is up but nothing answers DHCP. The two
+  // causes AirMesh can detect on Windows are Internet Connection Sharing taking over the
+  // address server, and a firewall or VPN blocking it.
+  const diag =
+    '{"ok":false,"failures":["Internet Connection Sharing is enabled (192.168.1.1). While it is ' +
+    'on, Windows Mobile Hotspot cannot hand out addresses and every phone hangs on ' +
+    "'Obtaining IP address'.\"],\"warnings\":[],\"notes\":[\"Hotspot adapter address: 192.168.137.1\"]}";
+
+  const mgr = new HotspotManager({
+    platform: "win32",
+    runCommand: async (cmd, args) => {
+      if (args.join(" ").includes("diagnose-hotspot.ps1")) {
+        return { ok: false, code: 1, stdout: diag, stderr: "" };
+      }
+      return { ok: true, stdout: '{"ok":true,"ssid":"AirMesh","detail":"broadcasting","error":null}' };
+    }
+  });
+  mgr.detectCapability = async () => ({ supported: true });
+  const started = await mgr.startHotspot();
+
+  assert.equal(started.active, true, "the hotspot still reports as broadcasting");
+  assert.ok(started.joinProblem, "but the join problem must be reported too");
+  assert.match(started.joinProblem.reasons[0], /Internet Connection Sharing/);
+  // Status polling must keep showing it, so the dashboard never claims phones can join.
+  assert.ok(mgr.getStatus().joinProblem, "joinProblem must survive in status");
+
+  // A clean diagnosis leaves joinProblem null so the UI keeps its positive wording.
+  const clean = new HotspotManager({
+    platform: "win32",
+    runCommand: async (cmd, args) => {
+      if (args.join(" ").includes("diagnose-hotspot.ps1")) {
+        return { ok: true, stdout: '{"ok":true,"failures":[],"warnings":[],"notes":[]}' };
+      }
+      return { ok: true, stdout: '{"ok":true,"ssid":"AirMesh"}' };
+    }
+  });
+  clean.detectCapability = async () => ({ supported: true });
+  assert.equal((await clean.startHotspot()).joinProblem, null);
+});
+
+test("the join diagnosis can never break a working hotspot", async () => {
+  // Every failure mode of the diagnostic must degrade to "unknown", never to a failed start.
+  const cases = {
+    "helper missing": async () => ({ ok: false, stderr: "ENOENT" }),
+    "helper throws": async () => {
+      throw new Error("spawn failed");
+    },
+    "unparseable output": async () => ({ ok: true, stdout: "PowerShell banner only" }),
+    "empty payload": async () => ({ ok: true, stdout: '{"ok":true}' })
+  };
+
+  for (const [label, diagnostic] of Object.entries(cases)) {
+    const mgr = new HotspotManager({
+      platform: "win32",
+      runCommand: async (cmd, args) => {
+        if (args.join(" ").includes("diagnose-hotspot.ps1")) return diagnostic();
+        return { ok: true, stdout: '{"ok":true,"ssid":"AirMesh"}' };
+      }
+    });
+    mgr.detectCapability = async () => ({ supported: true });
+    const started = await mgr.startHotspot();
+    assert.equal(started.active, true, `${label}: hotspot must still start`);
+    assert.equal(started.joinProblem, null, `${label}: must degrade to unknown`);
+  }
+});
+
+test("the diagnosis helper ships and is parseable", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const { dirname, join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const path = join(repo, "packaging", "windows", "diagnose-hotspot.ps1");
+  assert.ok(existsSync(path), "diagnose-hotspot.ps1 must ship with the app");
+  const body = readFileSync(path, "utf8");
+
+  // It must detect the documented causes and never silently rewrite firewall rules.
+  assert.match(body, /SharedAccess/, "must detect Internet Connection Sharing");
+  assert.match(body, /FirewallProduct/, "must detect a third-party firewall");
+  assert.match(body, /VPN/i, "must detect a VPN kill switch");
+  assert.doesNotMatch(body, /Set-NetFirewallRule|New-NetFirewallRule|Disable-NetFirewallRule/,
+    "must never change firewall rules on the operator's PC");
+  assert.doesNotMatch(body, /\bRemove-NetAdapter\b|\bUninstall-/,
+    "must never remove adapters or software");
+  assert.match(body, /ConvertTo-Json/, "must emit the JSON the server parses");
+
+  // And the release pipeline has to ship it, or the diagnosis silently never runs.
+  const release = readFileSync(join(repo, ".github", "workflows", "release.yml"), "utf8");
+  assert.match(release, /diagnose-hotspot\.ps1/, "the release payload must include the helper");
+});
