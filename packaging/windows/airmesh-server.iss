@@ -4,7 +4,7 @@
 ; Upgrades and uninstalls NEVER delete %ProgramData%\AirMeshServer user data automatically.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.9"
+  #define MyAppVersion "1.4.0"
 #endif
 
 [Setup]
