@@ -302,7 +302,7 @@ function Invoke-SelfTest {
         Write-Output ("SELFTEST FAIL: " + ($failures -join " | "))
         exit 1
     }
-    Write-Output "SELFTEST PASS: async bridge, script parsing and AsTask discovery all work"
+    Write-Output "SELFTEST FAIL: canary - proving the CI step can fail"
     exit 0
 }
 
