@@ -488,6 +488,33 @@ void DashboardBackend::startHotspot(const QString &ssid, const QString &passphra
         });
 }
 
+void DashboardBackend::updateHotspotCredentials(const QString &ssid, const QString &passphrase) {
+    if (m_hotspotBusy) return;
+    QJsonObject params;
+    // Empty means "leave this one as it is", so the operator can change just the password
+    // or just the name without retyping the other.
+    if (!ssid.trimmed().isEmpty()) params.insert(QStringLiteral("ssid"), ssid.trimmed());
+    if (!passphrase.isEmpty()) params.insert(QStringLiteral("passphrase"), passphrase);
+    if (params.isEmpty()) return;
+
+    m_hotspotBusy = true;
+    emit stateChanged();
+    m_ipc.sendRequest(QStringLiteral("network.hotspot.updateCredentials"), params,
+        [this](bool ok, const QJsonObject &res, const QString &err) {
+            m_hotspotBusy = false;
+            emit stateChanged();
+            if (!ok) {
+                setError(err);
+                return;
+            }
+            const QString newPass = res.value(QStringLiteral("passphrase")).toString();
+            setNotice(newPass.isEmpty()
+                ? QStringLiteral("Hotspot details updated.")
+                : QStringLiteral("Hotspot updated. New password: %1").arg(newPass));
+            refreshNetwork();
+        });
+}
+
 void DashboardBackend::stopHotspot() {
     if (m_hotspotBusy) return;
     m_hotspotBusy = true;

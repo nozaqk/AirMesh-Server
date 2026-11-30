@@ -57,6 +57,36 @@ export function generateHotspotPassphrase() {
   return randomBytes(16).toString("base64url");
 }
 
+export const HOTSPOT_PASSPHRASE_MIN = 8;
+export const HOTSPOT_PASSPHRASE_MAX = 63;
+
+/**
+ * The single source of truth for "can this become a Wi-Fi password". WPA2/WPA3 allows
+ * 8-63 printable ASCII characters; the dashboard uses the same limits so it can disable
+ * Apply with the right reason instead of letting the user type something Windows refuses.
+ */
+export function checkHotspotPassphrase(passphrase) {
+  if (typeof passphrase !== "string") {
+    return { ok: false, reason: "Password must be text." };
+  }
+  if (/[\r\n\u0000]/.test(passphrase)) {
+    return { ok: false, reason: "Password cannot contain line breaks." };
+  }
+  const bytes = Buffer.byteLength(passphrase, "utf8");
+  if (bytes < HOTSPOT_PASSPHRASE_MIN) {
+    return { ok: false, reason: `Password must be at least ${HOTSPOT_PASSPHRASE_MIN} characters.` };
+  }
+  if (bytes > HOTSPOT_PASSPHRASE_MAX) {
+    return { ok: false, reason: `Password must be ${HOTSPOT_PASSPHRASE_MAX} characters or fewer.` };
+  }
+  // Non-ASCII would work on some drivers and fail on others; the dashboard promises it
+  // works everywhere, so keep it to printable ASCII.
+  if (!/^[\x20-\x7E]+$/.test(passphrase)) {
+    return { ok: false, reason: "Use letters, numbers and standard symbols only." };
+  }
+  return { ok: true, reason: "" };
+}
+
 function validateSsid(ssid) {
   if (typeof ssid !== "string") return false;
   const trimmed = ssid.trim();
@@ -65,9 +95,7 @@ function validateSsid(ssid) {
 }
 
 function validatePassphrase(passphrase) {
-  if (typeof passphrase !== "string") return false;
-  const bytes = Buffer.byteLength(passphrase, "utf8");
-  return bytes >= 8 && bytes <= 63 && !/[\r\n\u0000]/.test(passphrase);
+  return checkHotspotPassphrase(passphrase).ok;
 }
 
 /**
@@ -326,8 +354,10 @@ export class HotspotManager {
       throw new Error("Hotspot SSID must be 1-32 UTF-8 bytes without control characters.");
     }
     const finalPassphrase = passphrase || generateHotspotPassphrase();
-    if (!validatePassphrase(finalPassphrase)) {
-      throw new Error("Hotspot WPA2/WPA3 passphrase must be 8-63 characters.");
+    const passCheck = checkHotspotPassphrase(finalPassphrase);
+    if (!passCheck.ok) {
+      // A password the helper generates is always valid; this only fires for operator input.
+      throw new Error(passCheck.reason || "Hotspot password is not valid.");
     }
 
     if (this.platform === "linux") {
@@ -475,6 +505,97 @@ export class HotspotManager {
     }
 
     return this.state;
+  }
+
+  /**
+   * Change the network name and/or password while the hotspot is on. This is the feature
+   * that makes the hotspot feel like the operator's own: nothing has to be stopped, and
+   * connected devices simply reconnect with the new password.
+   *
+   * Linux re-creates the NetworkManager profile with the new values. Windows re-applies
+   * the access point configuration and restarts tethering, because WinRT has no way to
+   * mutate a live AP.
+   */
+  async updateCredentials({ ssid = null, passphrase = null, actorId = "admin" } = {}) {
+    if (!this.state.active) {
+      const err = new Error("Start the hotspot before changing its details.");
+      err.code = "hotspot_not_active";
+      throw err;
+    }
+
+    const nextSsid = ssid && String(ssid).trim().length > 0 ? String(ssid).trim() : this.state.ssid;
+    if (!validateSsid(nextSsid)) {
+      const err = new Error("Network name must be 1-32 characters with no line breaks.");
+      err.code = "hotspot_invalid_ssid";
+      throw err;
+    }
+
+    let nextPass = this.state.passphrase;
+    if (typeof passphrase === "string" && passphrase.length > 0) {
+      const check = checkHotspotPassphrase(passphrase);
+      if (!check.ok) {
+        const err = new Error(check.reason);
+        err.code = "hotspot_invalid_passphrase";
+        throw err;
+      }
+      nextPass = passphrase;
+    }
+
+    const unchanged = nextSsid === this.state.ssid && nextPass === this.state.passphrase;
+    if (unchanged) {
+      return { ...this.state, changed: false };
+    }
+
+    if (this.platform === "linux" && this.state.interfaceName) {
+      // Reuse the start path: nmcli replaces the profile atomically, so there is no
+      // window where the hotspot is down without one being configured.
+      const previous = { ...this.state };
+      this.state = { ...this.state, active: false };
+      try {
+        await this.startHotspot({
+          ssid: nextSsid,
+          passphrase: nextPass,
+          interfaceName: previous.interfaceName,
+          actorId
+        });
+      } catch (err) {
+        this.state = previous;
+        throw err;
+      }
+    } else if (this.platform === "win32") {
+      const previous = { ...this.state };
+      try {
+        await this._startWindows(nextSsid, nextPass);
+      } catch (err) {
+        this.state = previous;
+        throw err;
+      }
+    } else {
+      const err = new Error("Changing hotspot details is not supported on this platform.");
+      err.code = "hotspot_unsupported";
+      throw err;
+    }
+
+    this.state = {
+      ...this.state,
+      ssid: nextSsid,
+      passphrase: nextPass,
+      active: true
+    };
+
+    if (this.auditService) {
+      this.auditService.record({
+        actorType: "admin",
+        actorId,
+        action: "network.hotspot.updateCredentials",
+        targetType: "interface",
+        targetId: this.state.interfaceName,
+        outcome: "success",
+        details: { ssid: this.state.ssid }
+      });
+    }
+
+    return { ...this.state, changed: true };
   }
 
   async stopHotspot({ actorId = "admin" } = {}) {

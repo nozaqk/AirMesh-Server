@@ -26,6 +26,52 @@ ScrollView {
     // phone. The eye toggle exists for screen-sharing, not for security theatre.
     property bool passwordVisible: true
 
+    // Live edits. They start empty and only become authoritative once the operator types,
+    // so the fields never fight the value that is actually broadcasting.
+    property string draftSsid: ""
+    property string draftPassword: ""
+
+    readonly property string activeSsid: hotspotState.ssid || ""
+    readonly property bool passwordTouched: draftPassword.length > 0
+    readonly property bool ssidTouched: draftSsid.length > 0
+
+    // Mirrors checkHotspotPassphrase() on the server: 8-63 printable ASCII characters.
+    function printableAscii(s) {
+        for (let i = 0; i < s.length; i++) {
+            const c = s.charCodeAt(i)
+            if (c < 32 || c > 126) return false
+        }
+        return true
+    }
+    readonly property string passwordProblem: {
+        if (!passwordTouched) return ""
+        const n = draftPassword.length
+        if (n < 8) return "Use at least 8 characters."
+        if (n > 63) return "Use 63 characters or fewer."
+        if (!printableAscii(draftPassword)) return "Use letters, numbers and standard symbols only."
+        return ""
+    }
+    readonly property string ssidProblem: {
+        if (!ssidTouched) return ""
+        if (draftSsid.length > 32) return "Use 32 characters or fewer."
+        return ""
+    }
+    readonly property bool draftValid: passwordProblem.length === 0 && ssidProblem.length === 0
+
+    // The server's status is authoritative. When the broadcast details change, the drafts
+    // have served their purpose and must be cleared or the fields keep showing stale input.
+    function clearDrafts() {
+        draftSsid = ""
+        draftPassword = ""
+    }
+    Connections {
+        target: root
+        function onHotspotPasswordChanged() { root.clearDrafts() }
+        function onActiveSsidChanged() { root.clearDrafts() }
+    }
+    readonly property bool draftDirty: (root.ssidTouched && draftSsid !== root.activeSsid)
+                                      || (root.passwordTouched && draftPassword !== root.hotspotPassword)
+
     ColumnLayout {
         width: root.availableWidth - activeGutter * 2
         x: theme.gutter
@@ -131,30 +177,45 @@ ScrollView {
                         Layout.preferredWidth: 220
                         Layout.minimumWidth: 150
                         label: "Network name"
-                        placeholder: "AirMesh-Local"
+                        placeholder: root.hosting ? root.activeSsid : "AirMesh-Local"
                         iconName: "wifi"
-                        text: "AirMesh-Local"
-                        enabled: !root.hosting
+                        text: root.ssidTouched ? root.draftSsid : (root.hosting ? root.activeSsid : "AirMesh-Local")
+                        enabled: !root.busy
+                        // Alias changes surface on the component itself; guard so the
+                        // binding above cannot fight the operator's typing.
+                        onTextChanged: if (ssidField.activeFocus) root.draftSsid = ssidField.text
                     }
                     LabeledField {
                         id: hsPassField
                         Layout.fillWidth: true
                         Layout.preferredWidth: 240
                         Layout.minimumWidth: 170
-                        label: "Password"
-                        placeholder: "Leave blank to generate one"
+                        // While broadcasting the box is deliberately empty: type a new
+                        // password to replace the current one, leave it alone to keep it.
+                        label: root.hosting ? "New password (optional)" : "Password"
+                        placeholder: root.hosting ? "Keep current, or type a new one"
+                                                 : "Leave blank to generate one"
                         iconName: "lock"
                         echoMode: TextInput.Password
-                        enabled: !root.hosting
+                        text: root.draftPassword
+                        enabled: !root.busy
+                        onTextChanged: if (hsPassField.activeFocus) root.draftPassword = hsPassField.text
                     }
                     AppButton {
                         Layout.alignment: Qt.AlignBottom
-                        Layout.preferredWidth: 152
-                        text: root.busy ? "Starting…" : (root.hosting ? "Restart" : "Start hotspot")
+                        Layout.preferredWidth: 168
+                        text: root.busy ? "Working…"
+                              : (root.hosting ? (root.draftDirty ? "Apply changes" : "Restart") : "Start hotspot")
                         variant: "primary"
                         busy: root.busy
-                        enabled: !root.busy
-                        onClicked: backend.startHotspot(ssidField.text, hsPassField.text)
+                        enabled: !root.busy && root.draftValid
+                        onClicked: {
+                            if (root.hosting) {
+                                backend.updateHotspotCredentials(root.draftSsid, root.draftPassword)
+                            } else {
+                                backend.startHotspot(ssidField.text, hsPassField.text)
+                            }
+                        }
                     }
                     AppButton {
                         Layout.alignment: Qt.AlignBottom
@@ -163,6 +224,21 @@ ScrollView {
                         variant: "secondary"
                         enabled: root.hosting && !root.busy
                         onClicked: backend.stopHotspot()
+                    }
+                }
+
+                // Inline validation: the Apply button disables itself, so say why.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.canHost && (root.passwordProblem.length > 0 || root.ssidProblem.length > 0)
+                    spacing: 8
+                    Icon { name: "shield-alert"; size: 13; color: theme.warning }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: theme.warning
+                        font.pixelSize: 11
+                        text: root.passwordProblem.length > 0 ? root.passwordProblem : root.ssidProblem
                     }
                 }
 

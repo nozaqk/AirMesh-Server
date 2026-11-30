@@ -297,4 +297,62 @@ test("Network screen shows the join password while broadcasting", async () => {
   assert.match(qml, /Join from a phone/, "must present the join details");
   assert.match(qml, /selectByMouse:\s*true/, "password must be selectable so it can be copied");
   assert.match(qml, /root\.passwordVisible/, "must have a show/hide toggle");
+
+  // The operator sets the password, and can change it while broadcasting.
+  assert.match(qml, /updateHotspotCredentials/, "must call the update path");
+  assert.match(qml, /draftPassword/, "must track the password being typed");
+  assert.match(qml, /passwordProblem/, "must validate before applying");
+  assert.match(qml, /Apply changes/, "must offer applying edits while live");
+  assert.doesNotMatch(qml, /enabled:\s*!root\.hosting/, "fields must not lock while broadcasting");
+});
+
+test("the operator can change the hotspot password or name without stopping it", async () => {
+  const calls = [];
+  const mgr = new HotspotManager({
+    platform: "linux",
+    runCommand: async (cmd, args) => {
+      calls.push([cmd, ...args].join(" "));
+      if (cmd === "nmcli" && args[0] === "--version") return { ok: true, stdout: "nmcli 1.44" };
+      if (cmd === "nmcli" && args.includes("status")) return { ok: true, stdout: "wlan0:wifi:disconnected\n" };
+      if (cmd === "iw") return { ok: true, stdout: "Supported interface modes:\n * AP\n" };
+      return { ok: true, stdout: "ok" };
+    }
+  });
+
+  await mgr.startHotspot({ ssid: "AirMesh-Local" });
+  const generated = mgr.getStatus().passphrase;
+
+  // 1. Change just the password; the network name must survive.
+  const pwChange = await mgr.updateCredentials({ passphrase: "myNewPassword123" });
+  assert.equal(pwChange.changed, true);
+  assert.equal(pwChange.ssid, "AirMesh-Local");
+  assert.equal(pwChange.passphrase, "myNewPassword123");
+  assert.notEqual(generated, "myNewPassword123");
+
+  // 2. Change just the name; the password must survive.
+  const nameChange = await mgr.updateCredentials({ ssid: "My Home Net" });
+  assert.equal(nameChange.ssid, "My Home Net");
+  assert.equal(nameChange.passphrase, "myNewPassword123");
+
+  // 3. The change reached the operating system, not just our own state.
+  const applied = calls.filter((c) => c.includes("hotspot")).pop();
+  assert.ok(applied.includes("myNewPassword123"), "nmcli must receive the new password");
+  assert.ok(applied.includes("My Home Net"), "nmcli must receive the new name");
+
+  // 4. Empty input is a no-op rather than a wipe.
+  assert.equal((await mgr.updateCredentials({})).changed, false);
+
+  // 5. A password the OS would reject is refused before anything changes.
+  await assert.rejects(
+    () => mgr.updateCredentials({ passphrase: "short" }),
+    (err) => err.code === "hotspot_invalid_passphrase"
+  );
+  assert.equal(mgr.getStatus().passphrase, "myNewPassword123");
+
+  // 6. Nothing to change when it is off.
+  await mgr.stopHotspot();
+  await assert.rejects(
+    () => mgr.updateCredentials({ passphrase: "anotherlongpass" }),
+    (err) => err.code === "hotspot_not_active"
+  );
 });
