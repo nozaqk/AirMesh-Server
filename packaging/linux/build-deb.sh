@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.3.8}"
+VERSION="${1:-1.3.9}"
 STAGE_DIR="${2:-dist/stage-linux}"
 OUT_DIR="${3:-dist}"
 ARCH="${DEB_ARCH:-amd64}"

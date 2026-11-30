@@ -3,7 +3,7 @@
 %global __requires_exclude_from ^/opt/airmesh-server/.*$
 
 Name:           airmesh-server
-Version:        %{?pkg_version}%{!?pkg_version:1.3.8}
+Version:        %{?pkg_version}%{!?pkg_version:1.3.9}
 Release:        1%{?dist}
 Summary:        AirMesh local-first communication server and native admin dashboard
 License:        Proprietary

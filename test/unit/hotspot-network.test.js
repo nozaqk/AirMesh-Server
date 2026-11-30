@@ -243,7 +243,49 @@ test("Windows hotspot helpers ship with the app and are resolved from the instal
     } else {
       assert.match(body, /StopTetheringAsync/);
     }
+
+    // Regression guard for v1.3.8, which shipped:
+    //   Windows could not start the hotspot: Hotspot start failed:
+    //   Cannot find an overload for "AsTask" and the argument count: "1".
+    // Calling an AsTask overload directly makes Windows PowerShell pick the overload at
+    // runtime, and it cannot resolve the WinRT ones. Everything must go through reflection
+    // or status polling instead.
+    // Only executable lines count: the fix is documented in comments, and those comments
+    // legitimately quote the broken call.
+    const code = body
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line))
+      .join("\n");
+
+    assert.doesNotMatch(
+      code,
+      /\[System\.WindowsRuntimeSystemExtensions\]::AsTask\s*\(/,
+      `${helper} must not call AsTask through the PowerShell method binder`
+    );
+    assert.doesNotMatch(
+      code,
+      /\.AsTask\s*\(/,
+      `${helper} must not call an instance AsTask overload`
+    );
+
+    // Whatever path is used, the script must still be able to surface a WinRT failure
+    // instead of reporting success: every await route needs an error branch.
+    assert.match(
+      body,
+      /GetResults\(\)|\$task\.Result/,
+      `${helper} must read the async result`
+    );
+    assert.match(body, /Wait-Async|MakeGenericMethod/, `${helper} must wait on the async result`);
   }
+
+  // The start helper must expose the CI self-test hook and handle a failed action rather
+  // than assuming every async action succeeds.
+  const startBody = readFileSync(join(repo, "packaging", "windows", "start-hotspot.ps1"), "utf8");
+  assert.match(startBody, /\[switch\]\$SelfTest/, "start helper must support -SelfTest for CI");
+  assert.match(startBody, /Await-Action/, "start helper must await ConfigureAccessPointAsync");
+  assert.match(startBody, /"Error"/, "a failed async action must not be treated as success");
+  // The helper is launched with -Json; the dashboard parses the last stdout line as JSON.
+  assert.match(startBody, /ConvertTo-Json/, "helper must emit the JSON line the dashboard parses");
 
   // The release pipeline must copy them into the Windows payload, or the shipped app can
   // detect a capable adapter but never broadcast.
