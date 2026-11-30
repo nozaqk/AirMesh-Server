@@ -106,6 +106,8 @@ public:
 
     Q_INVOKABLE void refreshNetwork();
     Q_INVOKABLE void startHotspot(const QString &ssid, const QString &passphrase);
+    // Change the live hotspot's name/password without stopping it.
+    Q_INVOKABLE void updateHotspotCredentials(const QString &ssid, const QString &passphrase);
     Q_INVOKABLE void stopHotspot();
     Q_INVOKABLE void createVpnProfile(const QString &name, const QString &provider, const QString &host, int port, const QString &dnsName);
     Q_INVOKABLE void deleteVpnProfile(const QString &profileId);

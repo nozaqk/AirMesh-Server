@@ -386,6 +386,13 @@ export class AdminIpcServer {
           actorId: adminId
         });
 
+      case "network.hotspot.updateCredentials":
+        return hotspotManager.updateCredentials({
+          ssid: params.ssid ?? null,
+          passphrase: params.passphrase ?? null,
+          actorId: adminId
+        });
+
       case "network.hotspot.stop":
         return hotspotManager.stopHotspot({ actorId: adminId });
 
