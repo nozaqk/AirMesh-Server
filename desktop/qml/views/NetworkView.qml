@@ -22,6 +22,11 @@ ScrollView {
     readonly property bool hosting: Boolean(hotspotState.active) || hotspotCap.active === true
     readonly property bool busy: backend.hotspotBusy === true
     readonly property string hotspotPassword: hotspotState.passphrase || ""
+
+    // Broadcasting is not the same as joinable. When the server reports that a phone would
+    // hang on "Obtaining IP address", that outranks any "phones can join now" message.
+    readonly property var joinProblem: hotspotState.joinProblem || null
+    readonly property var joinReasons: joinProblem && joinProblem.reasons ? joinProblem.reasons : []
     // Password is shown by default while broadcasting: the whole point is to hand it to a
     // phone. The eye toggle exists for screen-sharing, not for security theatre.
     property bool passwordVisible: true
@@ -146,11 +151,13 @@ ScrollView {
                         }
                         Text {
                             text: root.hosting
-                                  ? "Broadcasting “" + (hotspotState.ssid || hotspotCap.ssid || "AirMesh") + "” — phones can join now."
+                                  ? (root.joinReasons.length > 0
+                                     ? "Broadcasting “" + (hotspotState.ssid || hotspotCap.ssid || "AirMesh") + "” — but phones cannot get an address yet."
+                                     : "Broadcasting “" + (hotspotState.ssid || hotspotCap.ssid || "AirMesh") + "” — phones can join now.")
                                   : (root.canHost
                                      ? "Your Wi-Fi card can broadcast. AirMesh turns it on itself — no Windows Mobile Hotspot step."
                                      : "No Wi-Fi adapter was detected on this PC.")
-                            color: root.hosting ? "#4ADE9E" : theme.textMuted
+                            color: (root.hosting && root.joinReasons.length === 0) ? "#4ADE9E" : theme.textMuted
                             font.pixelSize: 11
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
@@ -320,6 +327,37 @@ ScrollView {
                                     variant: "ghost"
                                     implicitHeight: 26
                                     onClicked: root.passwordVisible = !root.passwordVisible
+                                }
+                            }
+
+                            // A phone that authenticates and then waits forever for an
+                            // address cannot reach the server at all. Say why, in the same
+                            // panel where the password is handed out.
+                            Item {
+                                visible: root.joinReasons.length > 0
+                                Layout.fillWidth: true
+                                Layout.columnSpan: 2
+                                implicitHeight: joinProblemCol.implicitHeight
+
+                                ColumnLayout {
+                                    id: joinProblemCol
+                                    width: parent.width
+                                    spacing: 6
+                                    Repeater {
+                                        model: root.joinReasons
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 8
+                                            Icon { name: "shield-alert"; size: 13; color: theme.warning }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                wrapMode: Text.WordWrap
+                                                color: theme.warning
+                                                font.pixelSize: 11
+                                                text: modelData
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -518,6 +518,12 @@ export class HotspotManager {
       connectionName: "airmesh-hotspot"
     };
 
+    // Broadcasting is not the same as being joinable. A phone that authenticates and then sits
+    // on "Obtaining IP address" cannot reach the server at all, so the two most common causes
+    // on Windows are checked right away and reported while the operator is still looking at
+    // the screen.
+    this.state.joinProblem = await this._diagnoseWindowsJoin();
+
     if (this.auditService) {
       this.auditService.record({
         actorType: "admin",
@@ -526,11 +532,43 @@ export class HotspotManager {
         targetType: "interface",
         targetId: "Wi-Fi",
         outcome: "success",
-        details: { ssid: this.state.ssid, security: this.state.security }
+        details: {
+          ssid: this.state.ssid,
+          security: this.state.security,
+          joinable: this.state.joinProblem === null
+        }
       });
     }
 
     return this.state;
+  }
+
+  /**
+   * Explains why a phone cannot obtain an address, or returns null when nothing is wrong.
+   *
+   * Deliberately best-effort: a diagnostic that throws must never make a working hotspot look
+   * broken, so every failure here degrades to "unknown" instead of propagating.
+   */
+  async _diagnoseWindowsJoin() {
+    const helper = WINDOWS_HELPER_CANDIDATES
+      .map((candidate) => candidate.replace("start-hotspot.ps1", "diagnose-hotspot.ps1"))
+      .find((candidate) => existsSync(candidate));
+    if (!helper) return null;
+
+    try {
+      const res = await this.runCommand(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper, "-Json"],
+        25000
+      );
+      const payload = parseHelperJson(res.stdout);
+      if (!payload) return null;
+      const problems = Array.isArray(payload.failures) ? payload.failures.filter(Boolean) : [];
+      if (problems.length === 0) return null;
+      return { reasons: problems, notes: Array.isArray(payload.notes) ? payload.notes : [] };
+    } catch {
+      return null;
+    }
   }
 
   /**

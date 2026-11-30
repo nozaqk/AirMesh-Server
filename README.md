@@ -6,6 +6,39 @@ AirMesh Server is the cross-platform, local-first application Server and native 
 
 ---
 
+## Wi-Fi Network You Join From A Phone
+
+AirMesh brings its own network. It starts broadcasting as soon as the server is running — there is
+nothing to set up first.
+
+| Setting | Value |
+| --- | --- |
+| **Network name (SSID)** | `AirMesh` |
+| **Password** | `AIRMESH123@` |
+| **Server port** | `8787` |
+
+Start AirMesh Server, open Wi-Fi on the phone, join **AirMesh**, enter `AIRMESH123@`, then open
+`http://<server-address>:8787` in the phone's browser. The exact address is shown on the
+**Network & Hotspot** screen under **Server address**.
+
+To use a different network name or password, change it on the **Network & Hotspot** screen, or set
+`AIRMESH_HOTSPOT_SSID` and `AIRMESH_HOTSPOT_PASSPHRASE` before starting the server. Set
+`AIRMESH_HOTSPOT_AUTOSTART=false` to keep the hotspot off until it is started by hand.
+
+### Phone stuck on "Obtaining IP address"?
+
+That means the network is broadcasting but Windows is not handing out addresses. The usual cause
+is **Internet Connection Sharing** being enabled on another adapter — the two cannot coexist.
+Turn off *"Allow other network users to connect through this computer's Internet connection"* on
+every adapter, then restart the hotspot. A third-party firewall or a VPN kill switch can cause the
+same symptom.
+
+AirMesh checks for these automatically after the hotspot starts and shows the cause on the
+**Network & Hotspot** screen. Full steps, including the static-IP fallback, are in
+[docs/NETWORKING.md](docs/NETWORKING.md#troubleshooting-the-phone-says-obtaining-ip-address-and-never-connects).
+
+---
+
 ## Architecture Overview
 
 1. **Headless AirMesh Server Core (`src/`):**

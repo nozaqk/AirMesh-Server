@@ -94,6 +94,19 @@ jobs:
           if ($parseErrors.Count -gt 0) { throw "start-hotspot.ps1 parse errors: $($parseErrors | Out-String)" }
           [System.Management.Automation.Language.Parser]::ParseFile("$root\stop-hotspot.ps1", [ref]$tokens, [ref]$parseErrors) | Out-Null
           if ($parseErrors.Count -gt 0) { throw "stop-hotspot.ps1 parse errors: $($parseErrors | Out-String)" }
+          [System.Management.Automation.Language.Parser]::ParseFile("$root\diagnose-hotspot.ps1", [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) { throw "diagnose-hotspot.ps1 parse errors: $($parseErrors | Out-String)" }
+
+          # The diagnosis must actually run on Windows and emit the JSON the server parses,
+          # otherwise a phone stuck on "Obtaining IP address" would never be explained.
+          $diag = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$root\diagnose-hotspot.ps1" -Json 2>&1
+          $diagCode = $LASTEXITCODE
+          $diag | ForEach-Object { Write-Host $_ }
+          $json = ($diag | Where-Object { "$_".Trim().StartsWith("{") } | Select-Object -Last 1)
+          if (-not $json) { throw "diagnose-hotspot.ps1 printed no JSON. Output: $diag" }
+          try { $parsed = $json | ConvertFrom-Json } catch { throw "diagnose-hotspot.ps1 printed invalid JSON: $json" }
+          if ($null -eq $parsed.PSObject.Properties["failures"]) { throw "diagnose-hotspot.ps1 JSON is missing the failures field." }
+          if ($diagCode -ne 0 -and @($parsed.failures).Count -eq 0) { throw "diagnose-hotspot.ps1 exited $diagCode without reporting a failure." }
 
       - name: Install and exercise Windows background service
         if: runner.os == 'Windows' && matrix.node == '22'
