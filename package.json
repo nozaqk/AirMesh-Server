@@ -1,6 +1,6 @@
 {
   "name": "airmesh-server",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "Cross-platform local-first AirMesh application Server and administration runtime",
   "type": "module",

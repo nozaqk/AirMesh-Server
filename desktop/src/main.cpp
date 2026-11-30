@@ -104,7 +104,7 @@ int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("AirMesh"));
     app.setApplicationName(QStringLiteral("AirMesh Server"));
-    app.setApplicationVersion(QStringLiteral("1.4.0"));
+    app.setApplicationVersion(QStringLiteral("1.4.1"));
 
     const QIcon bundledIcon(QStringLiteral(":/icons/app-icon.png"));
     if (!bundledIcon.isNull()) {
