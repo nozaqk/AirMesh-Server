@@ -146,7 +146,7 @@ ScrollView {
                         }
                         Text {
                             text: root.hosting
-                                  ? "Broadcasting “" + (hotspotState.ssid || hotspotCap.ssid || "AirMesh-Local") + "” — phones can join now."
+                                  ? "Broadcasting “" + (hotspotState.ssid || hotspotCap.ssid || "AirMesh") + "” — phones can join now."
                                   : (root.canHost
                                      ? "Your Wi-Fi card can broadcast. AirMesh turns it on itself — no Windows Mobile Hotspot step."
                                      : "No Wi-Fi adapter was detected on this PC.")
@@ -177,9 +177,9 @@ ScrollView {
                         Layout.preferredWidth: 220
                         Layout.minimumWidth: 150
                         label: "Network name"
-                        placeholder: root.hosting ? root.activeSsid : "AirMesh-Local"
+                        placeholder: root.hosting ? root.activeSsid : "AirMesh"
                         iconName: "wifi"
-                        text: root.ssidTouched ? root.draftSsid : (root.hosting ? root.activeSsid : "AirMesh-Local")
+                        text: root.ssidTouched ? root.draftSsid : (root.hosting ? root.activeSsid : "AirMesh")
                         enabled: !root.busy
                         // Alias changes surface on the component itself; guard so the
                         // binding above cannot fight the operator's typing.
@@ -190,11 +190,12 @@ ScrollView {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 240
                         Layout.minimumWidth: 170
-                        // While broadcasting the box is deliberately empty: type a new
-                        // password to replace the current one, leave it alone to keep it.
+                        // AirMesh ships with its own network, so this is never blank and
+                        // never random: it shows the password that is actually in use and
+                        // can be replaced at any time.
                         label: root.hosting ? "New password (optional)" : "Password"
                         placeholder: root.hosting ? "Keep current, or type a new one"
-                                                 : "Leave blank to generate one"
+                                                 : "AIRMESH123@"
                         iconName: "lock"
                         echoMode: TextInput.Password
                         text: root.draftPassword
@@ -284,7 +285,7 @@ ScrollView {
 
                             Text { text: "Network"; color: theme.textMuted; font.pixelSize: 11 }
                             Text {
-                                text: hotspotState.ssid || "AirMesh-Local"
+                                text: hotspotState.ssid || "AirMesh"
                                 color: theme.textPrimary
                                 font.pixelSize: 12
                                 font.family: "monospace"

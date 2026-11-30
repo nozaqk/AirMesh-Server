@@ -175,6 +175,22 @@ export function loadConfig(env = process.env, overrides = {}) {
   }
 
   const mdnsEnabled = parseBoolean(merged.AIRMESH_MDNS_ENABLED, networkMode !== "vpn");
+
+  // AirMesh broadcasts its own Wi-Fi network the moment the server runs, so an operator
+  // never has to invent an SSID or password. Set AIRMESH_HOTSPOT_AUTOSTART=false to keep
+  // the hotspot off until it is started by hand.
+  const hotspotAutoStart = parseBoolean(merged.AIRMESH_HOTSPOT_AUTOSTART, true);
+  const hotspotSsid = String(merged.AIRMESH_HOTSPOT_SSID || "AirMesh").trim() || "AirMesh";
+  if (hotspotSsid.length > 32) {
+    throw new Error("Invalid AIRMESH_HOTSPOT_SSID. Must be 32 characters or fewer.");
+  }
+  const hotspotPassphrase = String(merged.AIRMESH_HOTSPOT_PASSPHRASE || "AIRMESH123@").trim();
+  if (hotspotPassphrase.length < 8 || hotspotPassphrase.length > 63 ||
+      !/^[\x20-\x7E]+$/.test(hotspotPassphrase)) {
+    throw new Error(
+      "Invalid AIRMESH_HOTSPOT_PASSPHRASE. Use 8-63 printable ASCII characters."
+    );
+  }
   const trustProxy = parseBoolean(merged.AIRMESH_TRUST_PROXY, false);
   const ipcEnabled = parseBoolean(merged.AIRMESH_IPC_ENABLED, true);
   const loggerEnabled = parseBoolean(merged.AIRMESH_LOGGER, true);
@@ -216,6 +232,9 @@ export function loadConfig(env = process.env, overrides = {}) {
       caPath: tlsCa
     },
     mdnsEnabled,
+    hotspotAutoStart,
+    hotspotSsid,
+    hotspotPassphrase,
     trustProxy,
     loggerEnabled,
     logLevel,
