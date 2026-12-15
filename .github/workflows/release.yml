@@ -386,8 +386,14 @@ jobs:
           VER="${{ needs.verify.outputs.version }}"
 
           # Never delete previous releases or move existing tags. A published version is immutable.
-          if gh release view "$TAG" >/dev/null 2>&1 || gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "Release or tag $TAG already exists; choose a new version." >&2
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; choose a new version." >&2
+            exit 1
+          fi
+          # Tag-triggered builds necessarily have a tag already. Dispatch builds must
+          # not silently publish a different commit under an existing tag.
+          if [[ "$GITHUB_REF" != "refs/tags/$TAG" ]] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; choose a new version." >&2
             exit 1
           fi
 
