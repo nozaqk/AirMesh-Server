@@ -41,6 +41,15 @@ try {
     if ($proc.ExitCode -ne 0 -or (Get-Service AirMeshServer -ErrorAction SilentlyContinue)) { throw 'Uninstall failed to remove service' }
     if (-not (Test-Path $envFile)) { throw 'Uninstall removed user configuration' }
 } catch {
+    $reason = $_.Exception.Message
+    $evidence = @("Installer test failed: $reason")
+    if (Test-Path $installLog) { $evidence += Get-Content $installLog -Tail 40 }
+    foreach ($log in @("$dataDir\service-logs\install-service.log", "$dataDir\service-logs\AirMeshServer.wrapper.log", "$dataDir\service-logs\AirMeshServer.err.log")) {
+        if (Test-Path $log) { $evidence += Get-Content $log -Tail 25 }
+    }
+    $annotation = ($evidence -join ' ') -replace '%','%25' -replace "`r|`n",' '
+    if ($annotation.Length -gt 60000) { $annotation = $annotation.Substring(0,60000) }
+    Write-Host "::error file=packaging/windows/test-installer.ps1::$annotation"
     & sc.exe queryex AirMeshServer
     & sc.exe qc AirMeshServer
     foreach ($path in @($installLog, "$dataDir\service-logs\install-service.log", "$dataDir\logs\airmesh-server.log", "$dataDir\service-logs\AirMeshServer.wrapper.log", "$dataDir\service-logs\AirMeshServer.err.log", "$dataDir\service-logs\AirMeshServer.out.log")) {

@@ -293,7 +293,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev
+          sudo apt-get install -y libgl-dev libxkbcommon-dev
 
       - name: Install Qt 6.9.3
         uses: jurplel/install-qt-action@v4
@@ -338,6 +338,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          trap {
+            $msg = "$($_.Exception.Message) [$($_.InvocationInfo.ScriptLineNumber)]" -replace "`r|`n", " "
+            Write-Host "::error file=packaging/windows/test-installer.ps1::$msg"
+            break
+          }
           npm ci
           if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
           New-Item -ItemType Directory -Force -Path dist\stage-windows\server, dist\stage-windows\desktop, dist\stage-windows\runtime, dist\stage-windows\packaging\windows | Out-Null
@@ -347,7 +352,9 @@ jobs:
           Copy-Item (Get-Command node).Source dist\stage-windows\runtime\node.exe
           Copy-Item packaging\windows\AirMeshServer.xml dist\stage-windows\AirMeshServer.xml
           Copy-Item packaging\windows\install-service.ps1 dist\stage-windows\packaging\windows\
-          iscc /DMyAppVersion=1.4.1 packaging\windows\airmesh-server.iss
+          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /DMyAppVersion=1.4.1 packaging\windows\airmesh-server.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
           & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File packaging\windows\test-installer.ps1 -SetupExe dist\AirMesh-Server-1.4.1-windows-x64-setup.exe
           if ($LASTEXITCODE -ne 0) { throw "Installer integration test failed" }

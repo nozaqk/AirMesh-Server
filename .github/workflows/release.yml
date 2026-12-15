@@ -80,7 +80,7 @@ jobs:
       - name: Install Linux packaging tools & Qt dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev dpkg-dev rpm fuse
+          sudo apt-get install -y libgl-dev libxkbcommon-dev dpkg-dev rpm fuse
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -250,7 +250,9 @@ jobs:
       - name: Build Inno Setup Installer EXE
         shell: pwsh
         run: |
-          iscc /DMyAppVersion=${{ needs.verify.outputs.version }} packaging\windows\airmesh-server.iss
+          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc /DMyAppVersion=${{ needs.verify.outputs.version }} packaging\windows\airmesh-server.iss
 
       - name: Verify Windows installer and live upgrade
         shell: pwsh
