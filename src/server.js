@@ -71,3 +71,11 @@ async function shutdown(signal) {
 server.onShutdownRequested(() => shutdown("IPC_ADMIN_SHUTDOWN"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+// The native Windows service signals graceful shutdown by closing the child stdin pipe.
+if (process.env.AIRMESH_SERVICE_STDIN_SHUTDOWN === "1") {
+  process.stdin.on("end", () => shutdown("SERVICE_STOP"));
+  process.stdin.on("error", () => {});
+  process.stdin.resume();
+  if (typeof process.stdin.unref === "function") process.stdin.unref();
+}

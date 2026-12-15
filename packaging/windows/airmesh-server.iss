@@ -69,12 +69,32 @@ begin
   RegDeleteValue(HKCU, RunKey, RunValueName);
 end;
 
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+  PowerShellParams: string;
+  StopLog: string;
+begin
+  Result := '';
+  ExtractTemporaryFile('stop-previous-service.ps1');
+  StopLog := ExpandConstant('{tmp}\airmesh-stop.log');
+  PowerShellParams := '-NoProfile -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\stop-previous-service.ps1') +
+    '" -ServiceName AirMeshServer -InstallDir "' + ExpandConstant('{app}') +
+    '" -LogPath "' + StopLog + '"';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    PowerShellParams, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := 'Could not launch the service stop helper. Setup cannot safely replace running files.'
+  else if ResultCode <> 0 then
+    Result := 'Could not stop the previous AirMesh Server service. Details: ' + StopLog;
+  if Result <> '' then Log(Result);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
   ServiceScript: string;
   PowerShellParams: string;
-  StopLog: string;
   ServiceLog: string;
 begin
   if CurStep = ssPostInstall then
@@ -83,25 +103,6 @@ begin
       SetAutoStartPath(ExpandConstant('{app}\desktop\airmesh-server-desktop.exe'))
     else
       RemoveAutoStart();
-  end;
-
-  if CurStep = ssInstall then
-  begin
-    // Stop the previous service before Inno Setup replaces the wrapper executable.
-    // The script is extracted to the temp dir and logs to airmesh-stop.log there for diagnosis.
-    ExtractTemporaryFile('stop-previous-service.ps1');
-    StopLog := ExpandConstant('{tmp}\airmesh-stop.log');
-    PowerShellParams := '-NoProfile -ExecutionPolicy Bypass -File "' +
-      ExpandConstant('{tmp}\stop-previous-service.ps1') +
-      '" -ServiceName AirMeshServer -InstallDir "' + ExpandConstant('{app}') +
-      '" -LogPath "' + StopLog + '"';
-    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      PowerShellParams, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-      RaiseException('Could not start PowerShell to stop the previous AirMesh Server service.');
-    if ResultCode <> 0 then
-      RaiseException('Could not stop the previous AirMesh Server service before upgrading. ' +
-        'Stop the "AirMesh Server" service in Services (or uninstall the previous version), then run setup again. ' +
-        'Details: ' + StopLog);
   end;
 
   if CurStep = ssPostInstall then
@@ -121,13 +122,17 @@ begin
     // configuration fails, and it is also written to ServiceLog for later inspection.
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       PowerShellParams, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode) then
-      RaiseException('Could not start PowerShell to configure the AirMesh Server service.');
-    if ResultCode <> 0 then
-      RaiseException('AirMesh Server service configuration failed (PowerShell exit code ' +
-        IntToStr(ResultCode) + ').' + #13#10#13#10 +
-        'The dashboard and server files were installed. Details were written to:' + #13#10 +
-        ServiceLog + #13#10#13#10 +
-        'You can also open "AirMesh Server" from the Start Menu and press "Start Service", ' +
-        'or start the "AirMesh Server" service from Services (services.msc).');
+    begin
+      Log('Could not start PowerShell to configure the AirMesh Server service.');
+      SuppressibleMsgBox('The files were installed, but the service helper could not be launched. Review ' + ServiceLog,
+        mbError, MB_OK, IDOK);
+    end
+    else if ResultCode <> 0 then
+    begin
+      Log('Service configuration failed with exit code ' + IntToStr(ResultCode));
+      SuppressibleMsgBox('The files were installed, but service configuration failed (exit code ' +
+        IntToStr(ResultCode) + '). Review ' + ServiceLog + ' or open the dashboard and press Start Service.',
+        mbError, MB_OK, IDOK);
+    end;
   end;
 end;

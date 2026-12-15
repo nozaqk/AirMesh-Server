@@ -53,6 +53,8 @@ if(WIN32)
         # otherwise mt.exe fails with C1010001 (conflicting "level" values).
         "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
     )
+    add_subdirectory(service)
+
 endif()
 
 qt_add_qml_module(airmesh-server-desktop

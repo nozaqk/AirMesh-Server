@@ -429,6 +429,7 @@ QStringList ServiceController::resolveOfflineLogPaths() {
     paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.out.log")));
     paths.append(QDir(svcLogs).filePath(QStringLiteral("AirMeshServer.wrapper.log")));
     paths.append(QDir(svcLogs).filePath(QStringLiteral("install-service.log")));
+    paths.append(QDir(progData + QStringLiteral("/AirMeshServer/logs")).filePath(QStringLiteral("installer-service.log")));
 #elif defined(Q_OS_MACOS)
     paths.append(QStringLiteral("/tmp/airmesh-server.stderr.log"));
     paths.append(QStringLiteral("/tmp/airmesh-server.stdout.log"));
@@ -450,7 +451,18 @@ QStringList ServiceController::readOfflineDiskLogs(int maxLines) const {
         }
     }
 
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+#ifdef Q_OS_WIN
+    if (combined.isEmpty()) {
+        for (const QString &action : {QStringLiteral("qc"), QStringLiteral("queryex")}) {
+            QString diagnostic;
+            runOsCommand(QStringLiteral("sc.exe"), {action, QStringLiteral("AirMeshServer")}, &diagnostic);
+            if (!diagnostic.isEmpty()) {
+                combined.append(QStringLiteral("=== sc.exe %1 AirMeshServer ===").arg(action));
+                combined.append(diagnostic.split(QLatin1Char('\n')));
+            }
+        }
+    }
+#elif !defined(Q_OS_MACOS)
     if (combined.isEmpty()) {
         QString journalOut;
         if (runOsCommand(

@@ -127,15 +127,11 @@ jobs:
           Copy-Item packaging\windows\AirMeshServer.xml "$stage\AirMeshServer.xml"
           Copy-Item packaging\windows\install-service.ps1 "$stage\packaging\windows\install-service.ps1"
 
-          $headers = @{ Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
-          if (-not [string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { $headers["Authorization"] = "Bearer $env:GH_TOKEN" }
-          $release = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/winsw/winsw/releases/tags/v2.14.0"
-          $asset = $release.assets | Where-Object { $_.name -eq "WinSW-x64.exe" } | Select-Object -First 1
-          if (-not $asset) { throw "Pinned WinSW x64 release asset was not found." }
-          if ($asset.digest -notmatch "^sha256:[A-Fa-f0-9]{64}$") { throw "WinSW release asset has no valid published SHA-256 digest." }
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$stage\AirMeshServer.exe"
-          $actual = (Get-FileHash "$stage\AirMeshServer.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $asset.digest.Substring(7).ToLowerInvariant()) { throw "WinSW SHA-256 verification failed." }
+          cmake -S desktop/service -B desktop/service/build
+          if ($LASTEXITCODE -ne 0) { throw "Service host configure failed" }
+          cmake --build desktop/service/build --config Release
+          if ($LASTEXITCODE -ne 0) { throw "Service host build failed" }
+          Copy-Item desktop\service\build\Release\AirMeshServer.exe "$stage\AirMeshServer.exe"
 
           $installScript = "$stage\packaging\windows\install-service.ps1"
 
@@ -337,6 +333,24 @@ jobs:
             echo "::error file=desktop/CMakeLists.txt::$msg"
             exit 1
           fi
+
+      - name: Exercise fresh Windows installer and live upgrade
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+          New-Item -ItemType Directory -Force -Path dist\stage-windows\server, dist\stage-windows\desktop, dist\stage-windows\runtime, dist\stage-windows\packaging\windows | Out-Null
+          Copy-Item -Recurse package.json, package-lock.json, src, bin, node_modules dist\stage-windows\server\
+          Copy-Item desktop\build\Release\airmesh-server-desktop.exe dist\stage-windows\desktop\
+          Copy-Item desktop\build\service\Release\AirMeshServer.exe dist\stage-windows\AirMeshServer.exe
+          Copy-Item (Get-Command node).Source dist\stage-windows\runtime\node.exe
+          Copy-Item packaging\windows\AirMeshServer.xml dist\stage-windows\AirMeshServer.xml
+          Copy-Item packaging\windows\install-service.ps1 dist\stage-windows\packaging\windows\
+          iscc /DMyAppVersion=1.4.1 packaging\windows\airmesh-server.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+          & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File packaging\windows\test-installer.ps1 -SetupExe dist\AirMesh-Server-1.4.1-windows-x64-setup.exe
+          if ($LASTEXITCODE -ne 0) { throw "Installer integration test failed" }
 
       - name: Self-test the real desktop binary (bundled resources)
         id: selftest

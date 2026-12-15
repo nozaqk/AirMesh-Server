@@ -116,7 +116,7 @@ function Invoke-WinSw {
     if (-not (Test-Path -LiteralPath $WrapperExe -PathType Leaf)) {
         throw "The AirMesh Server service wrapper is missing: $WrapperExe"
     }
-    & $WrapperExe @Arguments
+    & $WrapperExe @Arguments --install-dir $InstallDir --data-dir $DataDir
     if ($LASTEXITCODE -ne 0) {
         throw "AirMesh Server service wrapper command failed: $($Arguments -join ' ') (exit $LASTEXITCODE)"
     }
@@ -265,12 +265,10 @@ function Wait-ServiceAndIpcReady {
         $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($svc -and $svc.Status -eq "Running") {
             try {
-                $pipes = @([System.IO.Directory]::GetFiles("\\.\pipe\", "*airmesh-server-admin*"))
-                if ($pipes.Count -gt 0) {
-                    return $true
-                }
+                $pipe = New-Object System.IO.Pipes.NamedPipeClientStream('.', 'airmesh-server-admin', [System.IO.Pipes.PipeDirection]::InOut)
+                try { $pipe.Connect(250); return $true } finally { $pipe.Dispose() }
             } catch {
-                # Keep polling while named pipe initializes
+                # Pipe not ready yet.
             }
         }
         Start-Sleep -Milliseconds 500
@@ -389,6 +387,12 @@ if (-not (Test-Elevated)) {
 try {
     switch ($Action) {
         "install" {
+            # Never change permissions while the previous service is writing logs.
+            Remove-ExistingService
+            if (Test-Path -LiteralPath $EnvFile -PathType Leaf) {
+                [void](Invoke-Icacls -Arguments @($EnvFile, "/setowner", "*S-1-5-32-544", "/C", "/Q"))
+                [void](Invoke-Icacls -Arguments @($EnvFile, "/inheritance:r", "/grant:r", "*S-1-5-18:(F)", "*S-1-5-32-544:(F)", "/C", "/Q"))
+            }
             Ensure-DataAndConfig
             if (-not (Test-Path -LiteralPath (Join-Path $InstallDir "runtime\node.exe") -PathType Leaf)) {
                 throw "Bundled Node.js runtime was not found under $InstallDir."
@@ -402,7 +406,6 @@ try {
 
             # Stop and delete the old service BEFORE touching ACLs: restricting ownership or
             # inheritance in a tree the running service is still writing to is what breaks it.
-            Remove-ExistingService
             Invoke-DataDirAcl
             Invoke-WinSw -Arguments @("install")
             Invoke-WinSw -Arguments @("start")

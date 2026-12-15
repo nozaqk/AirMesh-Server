@@ -160,3 +160,54 @@ test("DiscoveryService absorbs asynchronous mDNS socket errors without crashing 
     svc.stop();
   }
 });
+
+test("service host stdin EOF triggers a clean server shutdown", { timeout: 30000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "am-stdin-stop-"));
+  const listener = await listenOnRandomPort();
+  await closeNetServer(listener.server);
+  const child = spawn(process.execPath, [join(repoRoot, "src", "server.js")], {
+    cwd: repoRoot,
+    env: {
+      ...process.env,
+      DOTENV_CONFIG_PATH: join(dir, "missing.env"),
+      AIRMESH_DATA_DIR: dir,
+      AIRMESH_HOST: "127.0.0.1",
+      AIRMESH_PORT: String(listener.port),
+      AIRMESH_TOKEN_SECRET: "x".repeat(48),
+      AIRMESH_IPC_ENABLED: "false",
+      AIRMESH_MDNS_ENABLED: "false",
+      AIRMESH_TEST_FAST_HASH: "true",
+      AIRMESH_SERVICE_STDIN_SHUTDOWN: "1"
+    },
+    stdio: ["pipe", "ignore", "pipe"]
+  });
+  let stderr = "";
+  child.stderr.on("data", (data) => { stderr += data; });
+  const finished = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code, signal) => resolve({ code, signal }));
+  });
+  try {
+    let ready = false;
+    for (let i = 0; i < 100 && !ready && child.exitCode === null; i++) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${listener.port}/api/v1/health`);
+        ready = response.ok;
+      } catch { /* server is still starting */ }
+      if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(ready, `server did not start: ${stderr}`);
+    child.stdin.end();
+    const result = await Promise.race([
+      finished,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("server did not exit after EOF")), 10000).unref())
+    ]);
+    assert.deepEqual(result, { code: 0, signal: null });
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill();
+      await finished;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

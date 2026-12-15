@@ -200,3 +200,28 @@ test("service diagnostics fall back to the event log when files are unreadable",
   assert.match(script, /Get-WinEvent -FilterHashtable/);
   assert.match(script, /ProviderName = "Service Control Manager"/);
 });
+
+test("native Windows service host is built with static runtime and staged in CI and release", () => {
+  const host = read("desktop/service/win_service_host.cpp");
+  const cmake = read("desktop/service/CMakeLists.txt");
+  assert.match(host, /StartServiceCtrlDispatcherW/);
+  assert.match(host, /AIRMESH_SERVICE_STDIN_SHUTDOWN/);
+  assert.match(host, /JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE/);
+  assert.match(cmake, /MSVC_RUNTIME_LIBRARY "MultiThreaded/);
+  assert.match(cmake, /MANIFESTUAC:level='asInvoker'/);
+  for (const file of [".github/workflows/ci.yml", ".github/workflows/release.yml"]) {
+    const workflow = read(file);
+    assert.match(workflow, /AirMeshServer\.exe/);
+    assert.match(workflow, /test-installer\.ps1/);
+    assert.doesNotMatch(workflow, /WinSW-x64\.exe/);
+  }
+});
+
+test("installer fails safely before replacing files and keeps prior releases intact", () => {
+  const iss = read("packaging/windows/airmesh-server.iss");
+  assert.match(iss, /function PrepareToInstall/);
+  assert.match(iss, /SuppressibleMsgBox/);
+  assert.doesNotMatch(iss, /RaiseException/);
+  const release = read(".github/workflows/release.yml");
+  assert.doesNotMatch(release, /gh release delete/);
+});
