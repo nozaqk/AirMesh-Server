@@ -211,7 +211,9 @@ jobs:
           # Explains why a phone hangs on "Obtaining IP address" instead of letting the
           # dashboard claim phones can join a network that cannot hand out addresses.
           Copy-Item packaging\windows\diagnose-hotspot.ps1 dist\stage-windows\packaging\windows\
-          Copy-Item desktop\build\service\Release\AirMeshServer.exe dist\stage-windows\AirMeshServer.exe
+          $nativeHost = Get-ChildItem desktop\build -Filter AirMeshServer.exe -Recurse -File | Select-Object -First 1
+          if (-not $nativeHost) { throw "Native service executable was not built" }
+          Copy-Item $nativeHost.FullName dist\stage-windows\AirMeshServer.exe
           Copy-Item packaging\windows\AirMeshServer.xml dist\stage-windows\AirMeshServer.xml
           windeployqt --qmldir desktop\qml dist\stage-windows\desktop\airmesh-server-desktop.exe
           $vcRedistDirs = Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName -Descending

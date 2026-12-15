@@ -348,7 +348,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist\stage-windows\server, dist\stage-windows\desktop, dist\stage-windows\runtime, dist\stage-windows\packaging\windows | Out-Null
           Copy-Item -Recurse package.json, package-lock.json, src, bin, node_modules dist\stage-windows\server\
           Copy-Item desktop\build\Release\airmesh-server-desktop.exe dist\stage-windows\desktop\
-          Copy-Item desktop\build\service\Release\AirMeshServer.exe dist\stage-windows\AirMeshServer.exe
+          $nativeHost = Get-ChildItem desktop\build -Filter AirMeshServer.exe -Recurse -File | Select-Object -First 1
+          if (-not $nativeHost) { throw "Native service executable was not built" }
+          Copy-Item $nativeHost.FullName dist\stage-windows\AirMeshServer.exe
           Copy-Item (Get-Command node).Source dist\stage-windows\runtime\node.exe
           Copy-Item packaging\windows\AirMeshServer.xml dist\stage-windows\AirMeshServer.xml
           Copy-Item packaging\windows\install-service.ps1 dist\stage-windows\packaging\windows\
